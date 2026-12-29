@@ -13,7 +13,7 @@ async function request(path, { method = 'GET', body } = {}) {
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new Error(
-      'API\'et svarer ikke som forventet på denne adresse. Tjek at serveren kører, eller at Vercel er sat op med /api og DATABASE_URL.',
+      'API\'et svarer ikke som forventet på denne adresse. Tjek at serveren kører, eller at Vercel er sat op med /api og DATABASE_URL (Neon/Supabase).',
     );
   }
   const data = await response.json().catch(() => null);

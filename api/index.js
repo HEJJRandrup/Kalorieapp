@@ -1,13 +1,8 @@
 import { getServer } from '../server/bootstrap.js';
 
-/** @type {import('express').Express | null} */
-let app;
-
 export default async function handler(req, res) {
   try {
-    if (!app) {
-      app = (await getServer({ staticDir: null })).app;
-    }
+    const { app } = await getServer({ staticDir: null });
     return app(req, res);
   } catch (error) {
     console.error(error);

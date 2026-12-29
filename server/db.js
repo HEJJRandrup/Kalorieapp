@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { postgresPoolOptions } from './pgPool.js';
 
 export class DatabaseConfigError extends Error {
   constructor(message) {
@@ -62,7 +63,10 @@ const MIGRATIONS = [
 
 async function openPostgres(connectionString) {
   const { default: pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 30000 });
+  const pool = new pg.Pool(postgresPoolOptions(connectionString));
+  pool.on('error', (error) => {
+    console.error('Postgres pool idle client error:', error);
+  });
   const wrap = (client) => ({
     query: async (sql, params = []) => (await client.query(sql, params)).rows,
     exec: async (sql) => {
@@ -140,7 +144,7 @@ export function openDatabaseFromEnv(env = process.env) {
   const connectionString = hostedConnectionString(env);
   if (isVercelRuntime(env) && !connectionString) {
     throw new DatabaseConfigError(
-      'DATABASE_URL mangler i Vercel. Opret en gratis Postgres-database (fx Vercel Postgres eller Neon), sæt DATABASE_URL under Project → Settings → Environment Variables, og deploy igen.',
+      'DATABASE_URL mangler i Vercel. Tilføj Neon eller Supabase fra Storage-fanen i Vercel Marketplace, kopiér connection string (ved Supabase: transaction pooler), sæt DATABASE_URL under Project → Settings → Environment Variables, og deploy igen.',
     );
   }
   return openDatabase({

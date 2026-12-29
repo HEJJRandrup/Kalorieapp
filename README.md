@@ -20,7 +20,7 @@ Run the tests with `npm test`.
 
 Vite builds the static UI to `dist`, and `api/index.js` runs the Express API as a serverless function. `vercel.json` rewrites `/api/*` to that function.
 
-**Database:** Vercel has no persistent disk. Set `DATABASE_URL` (or `POSTGRES_URL`) to a hosted Postgres connection string in the Vercel project settings. A free tier from [Vercel Postgres](https://vercel.com/docs/storage/vercel-postgres) or [Neon](https://neon.tech) is enough. Without it the API returns HTTP 503 with a Danish error on the front page.
+**Database:** Vercel has no persistent disk. In the Vercel dashboard, open **Storage** and add **Neon** or **Supabase** from the Marketplace (free tiers are available). Copy the Postgres connection string into `DATABASE_URL` (or `POSTGRES_URL`) under **Project → Settings → Environment Variables**. For **Supabase**, use the **transaction pooler** connection string. Without a database URL the API returns HTTP 503 with a Danish error on the front page.
 
 `OPENAI_API_KEY` remains optional; manual meal entry works without it.
 
