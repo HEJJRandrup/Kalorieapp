@@ -40,3 +40,30 @@ export function parseDecimal(value) {
   if (text === '') return NaN;
   return Number(text);
 }
+
+/** Best-effort grams from a Danish portion label (e.g. "500g", "2 stk (ca. 240g)", "1 liter"). */
+export function parseMaengdeToGrams(maengde) {
+  const s = String(maengde ?? '').toLowerCase();
+  const inParens = /\(\s*ca\.?\s*(\d+(?:[.,]\d+)?)\s*g\s*\)/.exec(s);
+  if (inParens) return parseDecimal(inParens[1]);
+
+  const gramsMatch = /(\d+(?:[.,]\d+)?)\s*g(?:ram(?:mer)?)?\b/.exec(s);
+  if (gramsMatch) return parseDecimal(gramsMatch[1]);
+
+  const kgMatch = /(\d+(?:[.,]\d+)?)\s*kg\b/.exec(s);
+  if (kgMatch) return parseDecimal(kgMatch[1]) * 1000;
+
+  const literMatch = /(\d+(?:[.,]\d+)?)\s*(?:l|liter)\b/.exec(s);
+  if (literMatch) return parseDecimal(literMatch[1]) * 1000;
+
+  const dlMatch = /(\d+(?:[.,]\d+)?)\s*dl\b/.exec(s);
+  if (dlMatch) return parseDecimal(dlMatch[1]) * 100;
+
+  const stkMatch = /(\d+(?:[.,]\d+)?)\s*stk\b/.exec(s);
+  if (stkMatch) return parseDecimal(stkMatch[1]) * 100;
+
+  const anyNum = /(\d+(?:[.,]\d+)?)/.exec(s);
+  if (anyNum) return parseDecimal(anyNum[1]);
+
+  return NaN;
+}
