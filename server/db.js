@@ -59,6 +59,15 @@ const MIGRATIONS = [
         ('Helle', 1900);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      alter table profiles enable row level security;
+      alter table meals enable row level security;
+      alter table meal_items enable row level security;
+      alter table schema_migrations enable row level security;
+    `,
+  },
 ];
 
 async function openPostgres(connectionString) {

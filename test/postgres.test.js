@@ -1,33 +1,20 @@
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
 import { openDatabase } from '../server/db.js';
 import { createVision } from '../server/vision.js';
 import { postgresPoolOptions } from '../server/pgPool.js';
 
-const TEST_DATABASE_URL =
-  process.env.TEST_DATABASE_URL || 'postgres://kalorie_test:kalorie_test@127.0.0.1:5432/kalorieapp_test';
-
-async function postgresAvailable() {
-  try {
-    const { default: pg } = await import('pg');
-    const client = new pg.Client(postgresPoolOptions(TEST_DATABASE_URL));
-    await client.connect();
-    await client.end();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const item = { name: 'Havregryn', grams: 50, kcalPer100g: 370, proteinPer100g: 13, carbsPer100g: 59, fatPer100g: 7 };
 
 test('hosted Postgres: migrations and meal CRUD', async (t) => {
-  if (!(await postgresAvailable())) {
-    t.skip('PostgreSQL not available (set TEST_DATABASE_URL)');
+  const connectionString = process.env.TEST_DATABASE_URL?.trim();
+  if (!connectionString) {
+    t.skip('TEST_DATABASE_URL not set');
+    return;
   }
 
-  let db = await openDatabase({ connectionString: TEST_DATABASE_URL });
+  let db = await openDatabase({ connectionString });
   const app = createApp({ db, vision: createVision({ env: {} }) });
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -74,11 +61,21 @@ test('hosted Postgres: migrations and meal CRUD', async (t) => {
   }
 });
 
-test('postgresPoolOptions enables TLS for sslmode=require', () => {
-  const options = postgresPoolOptions('postgres://u:p@db.example.supabase.co:6543/postgres?sslmode=require');
-  assert.deepEqual(options.ssl, { rejectUnauthorized: false });
+test('postgresPoolOptions strips Supabase sslmode and applies TLS without chain verification', async () => {
+  const { default: pg } = await import('pg');
+  const options = postgresPoolOptions(
+    'postgres://u:p@db.example.supabase.co:6543/postgres?sslmode=require&supa=base-pooler.x',
+  );
+  assert.ok(!options.connectionString.includes('sslmode='));
+  assert.ok(!options.connectionString.includes('supa='));
+  const ssl = new pg.Client(options).connectionParameters.ssl;
+  assert.equal(ssl.rejectUnauthorized, false);
 });
 
-after(async () => {
-  // no shared state
+test('postgresPoolOptions keeps certificate verification for Neon', async () => {
+  const { default: pg } = await import('pg');
+  const options = postgresPoolOptions('postgres://u:p@ep-x.neon.tech/neondb?sslmode=require');
+  assert.equal(options.ssl, undefined);
+  const ssl = new pg.Client(options).connectionParameters.ssl;
+  assert.notEqual(ssl.rejectUnauthorized, false);
 });

@@ -34,6 +34,23 @@ test('jsonBody uses an already-parsed object body', async () => {
   }
 });
 
+test('jsonBody maps thrown req.body getter to parse failure', () => {
+  const middleware = jsonBody();
+  const req = {};
+  Object.defineProperty(req, 'body', {
+    get() {
+      throw new SyntaxError('Unexpected token');
+    },
+    configurable: true,
+  });
+  let passed;
+  middleware(req, {}, (error) => {
+    passed = error;
+  });
+  assert.equal(passed?.status, 400);
+  assert.equal(passed?.type, 'entity.parse.failed');
+});
+
 test('jsonBody parses a JSON string body', async () => {
   const app = express();
   app.post(

@@ -6,7 +6,14 @@ import express from 'express';
 export function jsonBody(options = {}) {
   const builtIn = express.json(options);
   return (req, res, next) => {
-    const body = req.body;
+    let body;
+    try {
+      body = req.body;
+    } catch (error) {
+      error.status = 400;
+      error.type = 'entity.parse.failed';
+      return next(error);
+    }
     if (body === undefined || body === null) {
       return builtIn(req, res, next);
     }
