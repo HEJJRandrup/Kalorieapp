@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { Macros, TopBar, macroLine } from './components.jsx';
+import { Macros, TopBar } from './components.jsx';
 import IngredientPicker from './IngredientPicker.jsx';
 import { MEAL_TYPES, defaultMealType, isMealType } from '../shared/mealTypes.js';
-import { kcal } from './format.js';
+import { grams, kcal } from './format.js';
 import { prepareImage } from './image.js';
 import { MAX_GRAMS, itemNutrition, parseDecimal, sumNutrition } from '../shared/nutrition.js';
 
@@ -12,6 +12,7 @@ function toDraft(item) {
   return {
     key: ++nextKey,
     name: item.name,
+    maengdeLabel: item.maengdeLabel ?? '',
     gramsText: String(item.grams).replace('.', ','),
     kcalPer100g: item.kcalPer100g,
     proteinPer100g: item.proteinPer100g,
@@ -175,7 +176,11 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
         )}
         {photo && <img className="photo" src={photo} alt="Billede af måltidet" />}
         {analyzing && <p className="notice info" role="status">Analyserer billedet…</p>}
-        {photoDone && <p className="notice ok" role="status">Ingredienserne er tilføjet. Tjek vægtene, før du gemmer.</p>}
+        {photoDone && (
+          <p className="notice ok" role="status">
+            Varerne er tilføjet med mængde og næring. Ret vægten i gram, hvis estimatet skal justeres, før du gemmer.
+          </p>
+        )}
         {photoError && (
           <div className="notice error" role="alert">
             {photoError}
@@ -231,9 +236,8 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
             const invalid = gramsOf(item) < 0.1;
             return (
               <li key={item.key} className="card item">
-                <div className="row">
+                <div className="row item-head">
                   <strong className="grow">{item.name}</strong>
-                  <span className="nowrap">{kcal(n.kcal)} kcal</span>
                   <button
                     className="icon-btn subtle"
                     onClick={() => setItems((list) => list.filter((i) => i.key !== item.key))}
@@ -242,10 +246,34 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
                     ×
                   </button>
                 </div>
+                {item.maengdeLabel && (
+                  <p className="item-maengde muted small-text">
+                    <span className="item-label">Mængde (AI):</span> {item.maengdeLabel}
+                  </p>
+                )}
+                <dl className="item-nutrients">
+                  <div>
+                    <dt>Kalorier</dt>
+                    <dd>{kcal(n.kcal)} kcal</dd>
+                  </div>
+                  <div>
+                    <dt>Protein</dt>
+                    <dd>{grams(n.protein)} g</dd>
+                  </div>
+                  <div>
+                    <dt>Kulhydrater</dt>
+                    <dd>{grams(n.carbs)} g</dd>
+                  </div>
+                  <div>
+                    <dt>Fedt</dt>
+                    <dd>{grams(n.fat)} g</dd>
+                  </div>
+                </dl>
+                <div className="stepper-wrap">
                 <div className="stepper">
                   <button className="icon-btn" onClick={() => step(item, -10)} aria-label={`10 g mindre ${item.name}`}>−</button>
                   <label className="grams-input">
-                    <span className="sr-only">Vægt for {item.name} i gram</span>
+                    <span className="grams-label">Vægt (gram)</span>
                     <input
                       value={item.gramsText}
                       inputMode="decimal"
@@ -256,7 +284,7 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
                   </label>
                   <button className="icon-btn" onClick={() => step(item, 10)} aria-label={`10 g mere ${item.name}`}>+</button>
                 </div>
-                <p className="muted small-text">{macroLine(n)}</p>
+                </div>
               </li>
             );
           })}
