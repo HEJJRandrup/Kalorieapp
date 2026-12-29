@@ -67,6 +67,22 @@ function geminiUrl(model) {
   return `${GEMINI_API}/${encodeURIComponent(model)}:generateContent`;
 }
 
+function collectResponseText(parts) {
+  if (!Array.isArray(parts)) return '';
+  return parts
+    .filter((part) => typeof part?.text === 'string' && !part.thought)
+    .map((part) => part.text)
+    .join('');
+}
+
+function isApiKeyInvalid(errorBody) {
+  const details = errorBody?.error?.details;
+  if (Array.isArray(details)) {
+    if (details.some((detail) => detail?.reason === 'API_KEY_INVALID')) return true;
+  }
+  return false;
+}
+
 export function normalizeAnalysis(raw) {
   const list = Array.isArray(raw?.ingredients) ? raw.ingredients : [];
   const ingredients = list
@@ -148,6 +164,23 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
 
       if (!response.ok) {
         console.error('Vision request returned status', response.status);
+        let errorBody;
+        try {
+          errorBody = await response.json();
+        } catch {
+          errorBody = null;
+        }
+
+        if (response.status === 404) {
+          throw new VisionError(
+            502,
+            'vision_model_unavailable',
+            `Billedanalysemodellen er ikke tilgængelig (${selectedModel}). Tjek ${VISION_MODEL_ENV} på serveren.`,
+          );
+        }
+        if (response.status === 400 && isApiKeyInvalid(errorBody)) {
+          throw new VisionError(502, 'vision_auth', `API-nøglen (${VISION_KEY_ENV}) blev afvist. Tjek nøglen på serveren.`);
+        }
         if (response.status === 401 || response.status === 403) {
           throw new VisionError(502, 'vision_auth', `API-nøglen (${VISION_KEY_ENV}) blev afvist. Tjek nøglen på serveren.`);
         }
@@ -160,7 +193,7 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
       let parsed;
       try {
         const body = await response.json();
-        const text = body?.candidates?.[0]?.content?.parts?.find((part) => typeof part?.text === 'string')?.text ?? '';
+        const text = collectResponseText(body?.candidates?.[0]?.content?.parts);
         parsed = JSON.parse(text);
       } catch {
         throw new VisionError(502, 'vision_bad_response', 'Billedanalysen gav et uventet svar. Prøv igen.');
