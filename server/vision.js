@@ -11,6 +11,8 @@ import {
 export const VISION_KEY_ENV = 'GEMINI_API_KEY';
 export const VISION_MODEL_ENV = 'GEMINI_MODEL';
 export const DEFAULT_VISION_MODEL = 'gemini-3.8-flash';
+/** Gemini abort; keep below Vercel maxDuration in vercel.json. */
+export const VISION_FETCH_TIMEOUT_MS = 75_000;
 
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -204,9 +206,11 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
             generationConfig: {
               responseMimeType: 'application/json',
               responseJsonSchema: VARER_SCHEMA,
+              maxOutputTokens: 4096,
+              thinkingConfig: { thinkingLevel: 'LOW' },
             },
           }),
-          signal: AbortSignal.timeout(60000),
+          signal: AbortSignal.timeout(VISION_FETCH_TIMEOUT_MS),
         });
       } catch (error) {
         console.error('Vision request failed:', error?.name);
