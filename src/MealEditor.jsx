@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Macros, TopBar, macroLine } from './components.jsx';
 import IngredientPicker from './IngredientPicker.jsx';
-import { MEAL_TYPES, coerceMealType, isMealType } from '../shared/mealTypes.js';
-import { defaultMealName, kcal } from './format.js';
+import { MEAL_TYPES, defaultMealType, isMealType } from '../shared/mealTypes.js';
+import { kcal } from './format.js';
 import { prepareImage } from './image.js';
 import { MAX_GRAMS, itemNutrition, parseDecimal, sumNutrition } from '../shared/nutrition.js';
 
@@ -30,8 +30,7 @@ function asItem(item) {
 }
 
 export default function MealEditor({ profile, mealId, date, status, onDone }) {
-  const [name, setName] = useState(() => (mealId ? '' : defaultMealName()));
-  const [nameTouched, setNameTouched] = useState(false);
+  const [name, setName] = useState(() => (mealId ? '' : defaultMealType()));
   const [legacyName, setLegacyName] = useState('');
   const [mealDate, setMealDate] = useState(date);
   const [items, setItems] = useState([]);
@@ -61,7 +60,7 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
           setName(meal.name);
         } else {
           setLegacyName(meal.name);
-          setName(defaultMealName());
+          setName(defaultMealType());
         }
         setMealDate(meal.date);
         setItems(meal.items.map(toDraft));
@@ -89,7 +88,6 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
     try {
       const result = await api.analyze(image);
       setItems((list) => [...list, ...result.ingredients.map(toDraft)]);
-      if (!nameTouched) setName(coerceMealType(result.mealName));
       setPhotoDone(true);
     } catch (err) {
       setPhotoError(err.message);
@@ -212,10 +210,7 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
               type="button"
               className="meal-type-btn"
               aria-pressed={name === type}
-              onClick={() => {
-                setName(type);
-                setNameTouched(true);
-              }}
+              onClick={() => setName(type)}
             >
               {type}
             </button>

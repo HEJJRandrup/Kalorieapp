@@ -1,4 +1,3 @@
-import { MEAL_TYPES, coerceMealType } from '../shared/mealTypes.js';
 import { MAX_GRAMS, NUTRIENT_LIMITS, round1, sumNutrition } from '../shared/nutrition.js';
 
 export const VISION_KEY_ENV = 'OPENAI_API_KEY';
@@ -18,10 +17,9 @@ const numberProp = { type: 'number' };
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['isFood', 'mealName', 'ingredients'],
+  required: ['isFood', 'ingredients'],
   properties: {
     isFood: { type: 'boolean' },
-    mealName: { type: 'string', enum: [...MEAL_TYPES] },
     ingredients: {
       type: 'array',
       items: {
@@ -45,7 +43,6 @@ const PROMPT = `You are a nutrition assistant. Analyse the photo of a meal.
 Identify each visible ingredient or component and estimate its weight in grams as served.
 For each ingredient give typical nutrition per 100 g in the state shown (cooked if cooked):
 kcal, protein, carbohydrate and fat in grams.
-Set mealName to exactly one of: Morgenmad, Frokost, Aftensmad, Mellemmåltid — pick the best fit for the meal and time of day.
 Write every ingredient name in Danish.
 If the photo shows no food or drink, set isFood to false and return an empty ingredients list.
 Return at most 15 ingredients.`;
@@ -76,7 +73,6 @@ export function normalizeAnalysis(raw) {
 
   const totals = sumNutrition(ingredients);
   return {
-    mealName: coerceMealType(raw?.mealName),
     ingredients,
     totals: {
       kcal: Math.round(totals.kcal),

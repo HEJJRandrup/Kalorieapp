@@ -32,5 +32,3 @@ export function dateLabel(key) {
 export function timeLabel(iso) {
   return new Date(iso).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
 }
-
-export { defaultMealType as defaultMealName } from '../shared/mealTypes.js';

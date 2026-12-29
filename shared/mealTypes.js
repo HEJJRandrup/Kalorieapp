@@ -16,14 +16,3 @@ export function defaultMealType(now = new Date()) {
   if (hour < 21) return 'Aftensmad';
   return 'Mellemmåltid';
 }
-
-/** @param {unknown} name @param {MealType} [fallback] */
-export function coerceMealType(name, fallback = defaultMealType()) {
-  if (isMealType(name)) return name;
-  const lower = typeof name === 'string' ? name.toLocaleLowerCase('da') : '';
-  if (lower.includes('morgen')) return 'Morgenmad';
-  if (lower.includes('frokost')) return 'Frokost';
-  if (lower.includes('aften') || lower.includes('middag')) return 'Aftensmad';
-  if (lower.includes('mellem') || lower.includes('snack')) return 'Mellemmåltid';
-  return fallback;
-}
