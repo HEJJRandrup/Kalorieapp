@@ -15,6 +15,10 @@ export function runExpress(app, req, res) {
       if (error) {
         settled = true;
         reject(error);
+        return;
+      }
+      if (!res.headersSent) {
+        res.status(404).json({ error: 'Ikke fundet.', code: 'not_found' });
       }
     });
   });

@@ -40,3 +40,12 @@ test('runExpress rejects when express passes an error', async () => {
   const app = (request, response, next) => next(boom);
   await assert.rejects(runExpress(app, req, res), boom);
 });
+
+test('runExpress responds 404 when no route handled the request', async () => {
+  const req = {};
+  const res = mockResponse();
+  const app = (request, response, next) => next();
+  await runExpress(app, req, res);
+  assert.equal(res.statusCode, 404);
+  assert.deepEqual(res.body, { error: 'Ikke fundet.', code: 'not_found' });
+});

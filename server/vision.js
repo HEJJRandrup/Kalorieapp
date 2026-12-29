@@ -15,7 +15,7 @@ export const DEFAULT_VISION_MODEL = 'gemini-3.8-flash';
 export const DEFAULT_FALLBACK_MODEL = 'gemini-3.5-flash-lite';
 /** First Gemini attempt; keep aligned with Vercel maxDuration (90s) and client timeout. */
 export const VISION_FIRST_ATTEMPT_TIMEOUT_MS = 35_000;
-export const VISION_TOTAL_BUDGET_MS = 88_000;
+export const VISION_TOTAL_BUDGET_MS = 80_000;
 
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MIN_FALLBACK_TIMEOUT_MS = 5_000;
@@ -164,8 +164,29 @@ export function logGeminiError(model, status, errorBody) {
   console.error(`Vision Gemini error model=${model} status=${status} message=${message}`);
 }
 
-function isRetryableHttpStatus(status) {
-  return status === 500 || status === 503;
+/** Safe for end users: HTTP code plus Gemini status enum, not the raw API message. */
+export function formatGeminiStatusLabel(httpStatus, errorBody) {
+  const token = errorBody?.error?.status;
+  if (typeof token === 'string' && token.trim()) {
+    return `${httpStatus} ${token.trim()}`;
+  }
+  return String(httpStatus);
+}
+
+export function geminiStatusSuffix(httpStatus, errorBody) {
+  return ` (Gemini: ${formatGeminiStatusLabel(httpStatus, errorBody)})`;
+}
+
+function isFailedPrecondition(errorBody) {
+  return errorBody?.error?.status === 'FAILED_PRECONDITION';
+}
+
+export function isRetryableGeminiResponse(response, errorBody) {
+  const status = response.status;
+  if (status >= 500 && status <= 599) return true;
+  if (status === 429) return true;
+  if (status === 400 && !isApiKeyInvalid(errorBody)) return true;
+  return false;
 }
 
 function buildGeminiRequestBody(image, modelId) {
@@ -228,11 +249,20 @@ async function readGeminiErrorBody(response) {
 }
 
 function throwForGeminiHttpError(response, errorBody, selectedModel) {
+  const suffix = geminiStatusSuffix(response.status, errorBody);
+
+  if (isFailedPrecondition(errorBody)) {
+    throw new VisionError(
+      502,
+      'vision_precondition',
+      `Billedanalysen er blokeret af Google (afregning eller region). Tjek at Gemini API er aktiveret for dit projekt.${suffix}`,
+    );
+  }
   if (response.status === 404) {
     throw new VisionError(
       502,
       'vision_model_unavailable',
-      `Billedanalysemodellen er ikke tilgængelig (${selectedModel}). Tjek ${VISION_MODEL_ENV} på serveren.`,
+      `Billedanalysemodellen er ikke tilgængelig (${selectedModel}). Tjek ${VISION_MODEL_ENV} på serveren.${suffix}`,
     );
   }
   if (response.status === 400 && isApiKeyInvalid(errorBody)) {
@@ -242,9 +272,17 @@ function throwForGeminiHttpError(response, errorBody, selectedModel) {
     throw new VisionError(502, 'vision_auth', `API-nøglen (${VISION_KEY_ENV}) blev afvist. Tjek nøglen på serveren.`);
   }
   if (response.status === 429) {
-    throw new VisionError(503, 'vision_rate_limited', 'Billedanalysen er optaget lige nu. Prøv igen om lidt.');
+    throw new VisionError(
+      503,
+      'vision_rate_limited',
+      `Billedanalysen er optaget lige nu. Prøv igen om lidt.${suffix}`,
+    );
   }
-  throw new VisionError(502, 'vision_failed', 'Billedanalysen fejlede. Prøv igen, eller tilføj ingredienserne selv.');
+  throw new VisionError(
+    502,
+    'vision_failed',
+    `Billedanalysen fejlede. Prøv igen, eller tilføj ingredienserne selv.${suffix}`,
+  );
 }
 
 async function parseGeminiSuccess(response) {
@@ -295,7 +333,7 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
           });
         } catch (error) {
           if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-            return { retry: true };
+            return { retry: true, timedOut: true };
           }
           console.error('Vision request failed:', error?.name);
           throw new VisionError(502, 'vision_unavailable', 'Billedanalysen kunne ikke nås. Prøv igen, eller tilføj ingredienserne selv.');
@@ -304,8 +342,8 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
         if (!response.ok) {
           const errorBody = await readGeminiErrorBody(response);
           logGeminiError(selectedModel, response.status, errorBody);
-          if (isRetryableHttpStatus(response.status)) {
-            return { retry: true };
+          if (isRetryableGeminiResponse(response, errorBody)) {
+            return { retry: true, geminiError: { httpStatus: response.status, errorBody, model: selectedModel } };
           }
           throwForGeminiHttpError(response, errorBody, selectedModel);
         }
@@ -323,7 +361,18 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
       }
 
       if (outcome.retry) {
-        throw new VisionError(502, 'vision_unavailable', 'Billedanalysen kunne ikke nås. Prøv igen, eller tilføj ingredienserne selv.');
+        if (outcome.geminiError) {
+          throwForGeminiHttpError(
+            { status: outcome.geminiError.httpStatus, ok: false },
+            outcome.geminiError.errorBody,
+            outcome.geminiError.model,
+          );
+        }
+        throw new VisionError(
+          502,
+          'vision_unavailable',
+          'Billedanalysen kunne ikke nås inden for tidsgrænsen. Prøv igen, eller tilføj ingredienserne selv.',
+        );
       }
       return outcome.result;
     },

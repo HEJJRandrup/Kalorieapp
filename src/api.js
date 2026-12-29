@@ -1,4 +1,4 @@
-const ANALYZE_TIMEOUT_MS = 88_000;
+const ANALYZE_TIMEOUT_MS = 90_000;
 
 function isAnalyzeTimeout(error) {
   return error?.name === 'TimeoutError' || error?.name === 'AbortError';
