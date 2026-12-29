@@ -16,6 +16,14 @@ The app is served at http://localhost:3000. For development with hot reload, run
 
 Run the tests with `npm test`.
 
+## Deploy on Vercel
+
+Vite builds the static UI to `dist`, and `api/index.js` runs the Express API as a serverless function. `vercel.json` rewrites `/api/*` to that function.
+
+**Database:** Vercel has no persistent disk. In the Vercel dashboard, open **Storage** and add **Neon** or **Supabase** from the Marketplace (free tiers are available). Copy the Postgres connection string into `DATABASE_URL` (or `POSTGRES_URL`) under **Project → Settings → Environment Variables**. For **Supabase**, use the **transaction pooler** connection string. Without a database URL the API returns HTTP 503 with a Danish error on the front page.
+
+`OPENAI_API_KEY` remains optional; manual meal entry works without it.
+
 ## Photo analysis
 
 Photos are resized in the browser and sent to the server route `POST /api/analyze`. The server calls the OpenAI API and returns ingredients with estimated weights and nutrition per 100 g. Calories, protein, carbohydrate and fat are calculated from those values and recalculate when a weight is edited.

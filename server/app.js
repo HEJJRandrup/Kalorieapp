@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAX_GOAL, MAX_GRAMS, MIN_GOAL, NUTRIENT_LIMITS, round1 } from '../shared/nutrition.js';
+import { jsonBody } from './jsonBody.js';
 import { createStore } from './store.js';
 import { VISION_KEY_ENV, VisionError } from './vision.js';
 
@@ -97,7 +98,7 @@ export function createApp({ db, vision, staticDir }) {
     res.json({ visionEnabled: vision.isConfigured(), visionKeyName: VISION_KEY_ENV });
   });
 
-  api.post('/analyze', express.json({ limit: '4mb' }), async (req, res) => {
+  api.post('/analyze', jsonBody({ limit: '4mb' }), async (req, res) => {
     if (!vision.isConfigured()) {
       await vision.analyze('');
     }
@@ -108,7 +109,7 @@ export function createApp({ db, vision, staticDir }) {
     res.json(await vision.analyze(image));
   });
 
-  api.use(express.json({ limit: '100kb' }));
+  api.use(jsonBody({ limit: '100kb' }));
 
   api.get('/profiles', async (req, res) => {
     res.json(await store.listProfiles());

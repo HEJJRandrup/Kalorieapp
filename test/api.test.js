@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.js';
-import { openDatabase } from '../server/db.js';
+import { DatabaseConfigError, openDatabase, openDatabaseFromEnv } from '../server/db.js';
 import { createVision } from '../server/vision.js';
 
 let db;
@@ -85,6 +85,13 @@ test('reports missing vision key', async () => {
   const res = await call('/analyze', 'POST', { image: 'data:image/jpeg;base64,AAAA' });
   assert.equal(res.status, 503);
   assert.equal(res.body.code, 'vision_not_configured');
+});
+
+test('requires DATABASE_URL on Vercel', () => {
+  assert.throws(
+    () => openDatabaseFromEnv({ VERCEL: '1', DATABASE_URL: '', POSTGRES_URL: '' }),
+    DatabaseConfigError,
+  );
 });
 
 test('embedded database persists across restarts', async () => {

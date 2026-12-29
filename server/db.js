@@ -1,5 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { postgresPoolOptions } from './pgPool.js';
+
+export class DatabaseConfigError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'DatabaseConfigError';
+    this.status = 503;
+    this.code = 'database_not_configured';
+  }
+}
+
+function hostedConnectionString(env) {
+  return env.DATABASE_URL?.trim() || env.POSTGRES_URL?.trim() || undefined;
+}
+
+function isVercelRuntime(env) {
+  return env.VERCEL === '1' || Boolean(env.VERCEL_ENV);
+}
 
 const MIGRATIONS = [
   {
@@ -41,11 +59,23 @@ const MIGRATIONS = [
         ('Helle', 1900);
     `,
   },
+  {
+    version: 2,
+    sql: `
+      alter table profiles enable row level security;
+      alter table meals enable row level security;
+      alter table meal_items enable row level security;
+      alter table schema_migrations enable row level security;
+    `,
+  },
 ];
 
 async function openPostgres(connectionString) {
   const { default: pg } = await import('pg');
-  const pool = new pg.Pool({ connectionString, max: 5, idleTimeoutMillis: 30000 });
+  const pool = new pg.Pool(postgresPoolOptions(connectionString));
+  pool.on('error', (error) => {
+    console.error('Postgres pool idle client error:', error);
+  });
   const wrap = (client) => ({
     query: async (sql, params = []) => (await client.query(sql, params)).rows,
     exec: async (sql) => {
@@ -120,8 +150,14 @@ export async function openDatabase({ connectionString, dataDir } = {}) {
 }
 
 export function openDatabaseFromEnv(env = process.env) {
+  const connectionString = hostedConnectionString(env);
+  if (isVercelRuntime(env) && !connectionString) {
+    throw new DatabaseConfigError(
+      'DATABASE_URL mangler i Vercel. Tilføj Neon eller Supabase fra Storage-fanen i Vercel Marketplace, kopiér connection string (ved Supabase: transaction pooler), sæt DATABASE_URL under Project → Settings → Environment Variables, og deploy igen.',
+    );
+  }
   return openDatabase({
-    connectionString: env.DATABASE_URL?.trim() || undefined,
+    connectionString,
     dataDir: path.resolve(env.DATA_DIR?.trim() || './data/pglite'),
   });
 }
