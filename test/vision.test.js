@@ -1,7 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { itemNutrition } from '../shared/nutrition.js';
-import { DEFAULT_VISION_MODEL, VARER_SCHEMA, createVision, normalizeAnalysis } from '../server/vision.js';
+import {
+  DEFAULT_FALLBACK_MODEL,
+  DEFAULT_VISION_MODEL,
+  VARER_SCHEMA,
+  VISION_TOTAL_BUDGET_MS,
+  buildGenerationConfig,
+  createVision,
+  formatGeminiStatusLabel,
+  isRetryableGeminiResponse,
+  normalizeAnalysis,
+  supportsThinkingLevel,
+} from '../server/vision.js';
 
 const image = 'data:image/jpeg;base64,AAAA';
 
@@ -101,6 +112,228 @@ test('normalizeAnalysis uses at least 100 g when weight cannot be parsed', () =>
   assert.equal(result.ingredients[0].grams, 100);
 });
 
+test('supportsThinkingLevel is true for Gemini 3+ only', () => {
+  assert.equal(supportsThinkingLevel('gemini-3.8-flash'), true);
+  assert.equal(supportsThinkingLevel('gemini-3.5-flash-lite'), true);
+  assert.equal(supportsThinkingLevel('gemini-2.5-flash'), false);
+  assert.equal(supportsThinkingLevel('gemini-custom'), false);
+});
+
+test('server and client timeouts align with Vercel budget', () => {
+  assert.equal(VISION_TOTAL_BUDGET_MS, 80_000);
+});
+
+test('isRetryableGeminiResponse covers 5xx, 429 and non-auth 400', () => {
+  assert.equal(
+    isRetryableGeminiResponse({ status: 502 }, { error: { status: 'UNAVAILABLE' } }),
+    true,
+  );
+  assert.equal(isRetryableGeminiResponse({ status: 429 }, {}), true);
+  assert.equal(
+    isRetryableGeminiResponse(
+      { status: 400 },
+      { error: { status: 'INVALID_ARGUMENT', details: [] } },
+    ),
+    true,
+  );
+  assert.equal(
+    isRetryableGeminiResponse(
+      { status: 400 },
+      { error: { details: [{ reason: 'API_KEY_INVALID' }] } },
+    ),
+    false,
+  );
+  assert.equal(isRetryableGeminiResponse({ status: 401 }, {}), false);
+});
+
+test('formatGeminiStatusLabel exposes HTTP code and Gemini status enum', () => {
+  assert.equal(
+    formatGeminiStatusLabel(503, { error: { status: 'UNAVAILABLE' } }),
+    '503 UNAVAILABLE',
+  );
+});
+
+test('buildGenerationConfig omits thinkingConfig for older models', () => {
+  assert.equal(buildGenerationConfig('gemini-2.5-flash').thinkingConfig, undefined);
+  assert.equal(buildGenerationConfig('gemini-3.8-flash').thinkingConfig?.thinkingLevel, 'LOW');
+});
+
+test('retries with default fallback after primary timeout', async () => {
+  let calls = 0;
+  const impl = async (url) => {
+    calls += 1;
+    if (calls === 1) {
+      const error = new Error('aborted');
+      error.name = 'TimeoutError';
+      throw error;
+    }
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(sampleVarer) }] } }],
+      }),
+      { status: 200 },
+    );
+  };
+  const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder' }, fetchImpl: impl });
+  const result = await vision.analyze(image);
+  assert.equal(calls, 2);
+  assert.equal(result.ingredients.length, 2);
+});
+
+test('retries once after Gemini 429', async () => {
+  let calls = 0;
+  const impl = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ error: { status: 'RESOURCE_EXHAUSTED' } }), { status: 429 });
+    }
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(sampleVarer) }] } }],
+      }),
+      { status: 200 },
+    );
+  };
+  const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder' }, fetchImpl: impl });
+  await vision.analyze(image);
+  assert.equal(calls, 2);
+});
+
+test('retries once after Gemini 400 that is not an invalid API key', async () => {
+  let calls = 0;
+  const impl = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ error: { status: 'INVALID_ARGUMENT' } }), { status: 400 });
+    }
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(sampleVarer) }] } }],
+      }),
+      { status: 200 },
+    );
+  };
+  const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder' }, fetchImpl: impl });
+  await vision.analyze(image);
+  assert.equal(calls, 2);
+});
+
+test('retries once after Gemini 503', async () => {
+  let calls = 0;
+  const impl = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ error: { status: 'UNAVAILABLE', message: 'overloaded' } }), {
+        status: 503,
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(sampleVarer) }] } }],
+      }),
+      { status: 200 },
+    );
+  };
+  const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder' }, fetchImpl: impl });
+  await vision.analyze(image);
+  assert.equal(calls, 2);
+});
+
+test('does not retry on auth errors', async () => {
+  let calls = 0;
+  const impl = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ error: { message: 'denied' } }), { status: 401 });
+  };
+  const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder' }, fetchImpl: impl });
+  await assert.rejects(vision.analyze(image), { code: 'vision_auth' });
+  assert.equal(calls, 1);
+});
+
+test('GEMINI_FALLBACK_MODEL empty disables retry', async () => {
+  let calls = 0;
+  const impl = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ error: { status: 'UNAVAILABLE', message: 'overloaded' } }), {
+      status: 503,
+    });
+  };
+  const vision = createVision({
+    env: { GEMINI_API_KEY: 'test-placeholder', GEMINI_FALLBACK_MODEL: '' },
+    fetchImpl: impl,
+  });
+  await assert.rejects(vision.analyze(image), (err) => {
+    assert.equal(err.code, 'vision_failed');
+    assert.match(err.message, /\(Gemini: 503 UNAVAILABLE\)/);
+    return true;
+  });
+  assert.equal(calls, 1);
+});
+
+test('maps FAILED_PRECONDITION to billing or region message with Gemini status', async () => {
+  const impl = async () =>
+    new Response(
+      JSON.stringify({
+        error: {
+          code: 400,
+          status: 'FAILED_PRECONDITION',
+          message: 'Billing secret details',
+        },
+      }),
+      { status: 400 },
+    );
+  const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder', GEMINI_FALLBACK_MODEL: '' }, fetchImpl: impl });
+  await assert.rejects(vision.analyze(image), (err) => {
+    assert.equal(err.code, 'vision_precondition');
+    assert.match(err.message, /afregning eller region/);
+    assert.match(err.message, /\(Gemini: 400 FAILED_PRECONDITION\)/);
+    assert.doesNotMatch(err.message, /Billing secret/);
+    return true;
+  });
+});
+
+test('uses custom GEMINI_FALLBACK_MODEL on retry', async () => {
+  const calls = [];
+  const impl = async (url) => {
+    calls.push(url);
+    if (calls.length === 1) {
+      return new Response(JSON.stringify({ error: { message: 'error' } }), { status: 500 });
+    }
+    return new Response(
+      JSON.stringify({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    varer: [
+                      {
+                        navn: 'Æg',
+                        maengde: '50 g',
+                        kalorier: 78,
+                        naeringsstoffer: { protein: 6.5, kulhydrater: 0.6, fedt: 5.5 },
+                      },
+                    ],
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+      { status: 200 },
+    );
+  };
+  const vision = createVision({
+    env: { GEMINI_API_KEY: 'test-placeholder', GEMINI_FALLBACK_MODEL: 'gemini-fallback-custom' },
+    fetchImpl: impl,
+  });
+  await vision.analyze(image);
+  assert.ok(calls[1].includes('gemini-fallback-custom'));
+  assert.equal(calls.length, 2);
+});
+
 test('uses GEMINI_MODEL when set', async () => {
   const { impl, calls } = fakeFetch({
     varer: [
@@ -118,6 +351,30 @@ test('uses GEMINI_MODEL when set', async () => {
   });
   await vision.analyze(image);
   assert.ok(calls[0].url.includes('gemini-custom'));
+  const sent = JSON.parse(calls[0].init.body);
+  assert.equal(sent.generationConfig.thinkingConfig, undefined);
+});
+
+test('fallback defaults to gemini-3.5-flash-lite', async () => {
+  assert.equal(DEFAULT_FALLBACK_MODEL, 'gemini-3.5-flash-lite');
+  let calls = 0;
+  const impl = async (url) => {
+    calls += 1;
+    if (calls === 1) {
+      const error = new Error('aborted');
+      error.name = 'TimeoutError';
+      throw error;
+    }
+    assert.ok(url.includes(DEFAULT_FALLBACK_MODEL));
+    return new Response(
+      JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(sampleVarer) }] } }],
+      }),
+      { status: 200 },
+    );
+  };
+  const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder' }, fetchImpl: impl });
+  await vision.analyze(image);
 });
 
 test('reports photos without food', async () => {
