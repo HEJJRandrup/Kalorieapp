@@ -87,7 +87,7 @@ test('reports missing vision key', async () => {
   assert.equal(res.body.code, 'vision_not_configured');
 });
 
-test('requires DATABASE_URL on Vercel', () => {
+test('requires a Postgres URL on Vercel', () => {
   assert.throws(
     () => openDatabaseFromEnv({ VERCEL: '1', DATABASE_URL: '', POSTGRES_URL: '' }),
     DatabaseConfigError,
