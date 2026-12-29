@@ -1,4 +1,4 @@
-export async function prepareImage(file, maxSide = 1280) {
+export async function prepareImage(file, maxSide = 1024) {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();

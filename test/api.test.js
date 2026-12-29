@@ -95,7 +95,7 @@ test('accepts each meal type', async () => {
 
 test('reports missing vision key', async () => {
   const status = await call('/status');
-  assert.deepEqual(status.body, { visionEnabled: false, visionKeyName: 'OPENAI_API_KEY' });
+  assert.deepEqual(status.body, { visionEnabled: false, visionKeyName: 'GEMINI_API_KEY' });
   const res = await call('/analyze', 'POST', { image: 'data:image/jpeg;base64,AAAA' });
   assert.equal(res.status, 503);
   assert.equal(res.body.code, 'vision_not_configured');
