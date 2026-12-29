@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAX_GOAL, MAX_GRAMS, MIN_GOAL, NUTRIENT_LIMITS, round1 } from '../shared/nutrition.js';
+import { DatabaseConfigError } from './db.js';
 import { createStore } from './store.js';
 import { VISION_KEY_ENV, VisionError } from './vision.js';
 
@@ -204,7 +205,7 @@ export function createApp({ db, vision, staticDir }) {
   }
 
   app.use((error, req, res, next) => {
-    if (error instanceof HttpError || error instanceof VisionError) {
+    if (error instanceof DatabaseConfigError || error instanceof HttpError || error instanceof VisionError) {
       return res.status(error.status).json({ error: error.message, code: error.code });
     }
     if (error?.type === 'entity.too.large') {

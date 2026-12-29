@@ -10,6 +10,12 @@ async function request(path, { method = 'GET', body } = {}) {
     throw new Error('Ingen forbindelse til serveren. Tjek dit internet.');
   }
   if (response.status === 204) return null;
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'API\'et svarer ikke som forventet på denne adresse. Tjek at serveren kører, eller at Vercel er sat op med /api og DATABASE_URL.',
+    );
+  }
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const error = new Error(data?.error || 'Noget gik galt. Prøv igen.');

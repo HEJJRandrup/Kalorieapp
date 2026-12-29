@@ -1,6 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+export class DatabaseConfigError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'DatabaseConfigError';
+    this.status = 503;
+    this.code = 'database_not_configured';
+  }
+}
+
+function hostedConnectionString(env) {
+  return env.DATABASE_URL?.trim() || env.POSTGRES_URL?.trim() || undefined;
+}
+
+function isVercelRuntime(env) {
+  return env.VERCEL === '1' || Boolean(env.VERCEL_ENV);
+}
+
 const MIGRATIONS = [
   {
     version: 1,
@@ -120,8 +137,14 @@ export async function openDatabase({ connectionString, dataDir } = {}) {
 }
 
 export function openDatabaseFromEnv(env = process.env) {
+  const connectionString = hostedConnectionString(env);
+  if (isVercelRuntime(env) && !connectionString) {
+    throw new DatabaseConfigError(
+      'DATABASE_URL mangler i Vercel. Opret en gratis Postgres-database (fx Vercel Postgres eller Neon), sæt DATABASE_URL under Project → Settings → Environment Variables, og deploy igen.',
+    );
+  }
   return openDatabase({
-    connectionString: env.DATABASE_URL?.trim() || undefined,
+    connectionString,
     dataDir: path.resolve(env.DATA_DIR?.trim() || './data/pglite'),
   });
 }
