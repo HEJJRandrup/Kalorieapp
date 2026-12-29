@@ -1,0 +1,35 @@
+async function request(path, { method = 'GET', body } = {}) {
+  let response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Ingen forbindelse til serveren. Tjek dit internet.');
+  }
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error(data?.error || 'Noget gik galt. Prøv igen.');
+    error.code = data?.code;
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+export const api = {
+  status: () => request('/status'),
+  profiles: () => request('/profiles'),
+  createProfile: (body) => request('/profiles', { method: 'POST', body }),
+  updateProfile: (id, body) => request(`/profiles/${id}`, { method: 'PATCH', body }),
+  deleteProfile: (id) => request(`/profiles/${id}`, { method: 'DELETE' }),
+  meals: (profileId, date) => request(`/profiles/${profileId}/meals?date=${date}`),
+  meal: (profileId, mealId) => request(`/profiles/${profileId}/meals/${mealId}`),
+  createMeal: (profileId, body) => request(`/profiles/${profileId}/meals`, { method: 'POST', body }),
+  updateMeal: (profileId, mealId, body) => request(`/profiles/${profileId}/meals/${mealId}`, { method: 'PUT', body }),
+  deleteMeal: (profileId, mealId) => request(`/profiles/${profileId}/meals/${mealId}`, { method: 'DELETE' }),
+  analyze: (image) => request('/analyze', { method: 'POST', body: { image } }),
+};

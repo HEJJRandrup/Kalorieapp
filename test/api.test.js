@@ -1,0 +1,103 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../server/app.js';
+import { openDatabase } from '../server/db.js';
+import { createVision } from '../server/vision.js';
+
+let db;
+let server;
+let base;
+
+before(async () => {
+  db = await openDatabase();
+  const app = createApp({ db, vision: createVision({ env: {} }) });
+  server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+
+after(async () => {
+  server.close();
+  await db.close();
+});
+
+async function call(pathname, method = 'GET', body) {
+  const res = await fetch(base + pathname, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, body: res.status === 204 ? null : await res.json() };
+}
+
+const item = { name: 'Havregryn', grams: 50, kcalPer100g: 370, proteinPer100g: 13, carbsPer100g: 59, fatPer100g: 7 };
+
+test('seeds Jens and Helle and allows more profiles', async () => {
+  const { body } = await call('/profiles');
+  assert.deepEqual(body.map((p) => p.name), ['Jens', 'Helle']);
+  const created = await call('/profiles', 'POST', { name: 'Mette', dailyCalorieGoal: 2100 });
+  assert.equal(created.status, 201);
+  assert.equal((await call('/profiles')).body.length, 3);
+  assert.equal((await call(`/profiles/${created.body.id}`, 'DELETE')).status, 204);
+});
+
+test('updates a profile goal independently', async () => {
+  const [jens, helle] = (await call('/profiles')).body;
+  const res = await call(`/profiles/${jens.id}`, 'PATCH', { dailyCalorieGoal: 2600 });
+  assert.equal(res.body.dailyCalorieGoal, 2600);
+  assert.equal((await call(`/profiles/${helle.id}`)).body.dailyCalorieGoal, helle.dailyCalorieGoal);
+  assert.equal((await call(`/profiles/${jens.id}`, 'PATCH', { dailyCalorieGoal: 10 })).status, 400);
+});
+
+test('stores meals per profile and computes totals', async () => {
+  const [jens, helle] = (await call('/profiles')).body;
+  const created = await call(`/profiles/${jens.id}/meals`, 'POST', { name: 'Morgenmad', date: '2026-12-29', items: [item] });
+  assert.equal(created.status, 201);
+  assert.deepEqual(created.body.totals, { kcal: 185, protein: 6.5, carbs: 29.5, fat: 3.5 });
+
+  const id = created.body.id;
+  assert.equal((await call(`/profiles/${jens.id}/meals?date=2026-12-29`)).body.length, 1);
+  assert.equal((await call(`/profiles/${helle.id}/meals?date=2026-12-29`)).body.length, 0);
+  assert.equal((await call(`/profiles/${helle.id}/meals/${id}`)).status, 404);
+  assert.equal((await call(`/profiles/${helle.id}/meals/${id}`, 'DELETE')).status, 404);
+
+  const updated = await call(`/profiles/${jens.id}/meals/${id}`, 'PUT', {
+    name: 'Morgenmad',
+    date: '2026-12-29',
+    items: [{ ...item, grams: 100 }],
+  });
+  assert.equal(updated.body.totals.kcal, 370);
+  assert.equal((await call(`/profiles/${jens.id}/meals/${id}`, 'DELETE')).status, 204);
+});
+
+test('rejects invalid meals', async () => {
+  const [jens] = (await call('/profiles')).body;
+  assert.equal((await call(`/profiles/${jens.id}/meals`, 'POST', { name: 'X', date: '2026-12-29', items: [] })).status, 400);
+  assert.equal((await call(`/profiles/${jens.id}/meals?date=2026-02-31`)).status, 400);
+});
+
+test('reports missing vision key', async () => {
+  const status = await call('/status');
+  assert.deepEqual(status.body, { visionEnabled: false, visionKeyName: 'OPENAI_API_KEY' });
+  const res = await call('/analyze', 'POST', { image: 'data:image/jpeg;base64,AAAA' });
+  assert.equal(res.status, 503);
+  assert.equal(res.body.code, 'vision_not_configured');
+});
+
+test('embedded database persists across restarts', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kalorie-'));
+  try {
+    let disk = await openDatabase({ dataDir: dir });
+    await disk.query("insert into profiles (name) values ('Test')");
+    await disk.close();
+    disk = await openDatabase({ dataDir: dir });
+    const rows = await disk.query('select name from profiles order by id');
+    assert.deepEqual(rows.map((r) => r.name), ['Jens', 'Helle', 'Test']);
+    await disk.close();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
