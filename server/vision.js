@@ -93,7 +93,7 @@ function resolveGrams(maengdeLabel, portion) {
   const minG = minGramsForPortion(portion);
   let grams = parseMaengdeToGrams(maengdeLabel);
   if (!Number.isFinite(grams) || grams <= 0) {
-    grams = minG > 0 ? minG : 100;
+    grams = Math.max(100, minG);
   } else {
     grams = Math.max(grams, minG);
   }

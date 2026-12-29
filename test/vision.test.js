@@ -86,6 +86,20 @@ test('normalizeAnalysis raises grams when label lacks weight but calories requir
   assert.ok(Math.abs(itemNutrition(item).kcal - 180) < 0.6);
 });
 
+test('normalizeAnalysis uses at least 100 g when weight cannot be parsed', () => {
+  const result = normalizeAnalysis({
+    varer: [
+      {
+        navn: 'Salat',
+        maengde: '1 portion',
+        kalorier: 25,
+        naeringsstoffer: { protein: 2, kulhydrater: 3, fedt: 0.5 },
+      },
+    ],
+  });
+  assert.equal(result.ingredients[0].grams, 100);
+});
+
 test('uses GEMINI_MODEL when set', async () => {
   const { impl, calls } = fakeFetch({
     varer: [

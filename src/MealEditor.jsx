@@ -142,11 +142,17 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
     const body = {
       name: name.trim(),
       date: mealDate,
-      items: items.map(({ key, gramsText, initialGrams, ...item }) => ({
-        ...item,
-        grams: parseDecimal(gramsText),
-        maengdeLabel: item.maengdeLabel || null,
-      })),
+      items: items.map(({ key, gramsText, initialGrams, ...item }) => {
+        const grams = parseDecimal(gramsText);
+        const keepMaengde =
+          item.maengdeLabel &&
+          !(initialGrams != null && Math.abs(grams - initialGrams) > 0.05);
+        return {
+          ...item,
+          grams,
+          maengdeLabel: keepMaengde ? item.maengdeLabel : null,
+        };
+      }),
     };
     setSaving(true);
     setError('');
@@ -288,8 +294,8 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
                   <div className="stepper">
                     <button className="icon-btn" onClick={() => step(item, -10)} aria-label={`10 g mindre ${item.name}`}>−</button>
                     <div className="stepper-field">
-                      <span className="grams-label" id={`grams-label-${item.key}`}>Vægt (gram)</span>
-                      <label className="grams-input" aria-labelledby={`grams-label-${item.key}`}>
+                      <span className="grams-label">Vægt (gram)</span>
+                      <label className="grams-input">
                         <span className="sr-only">Vægt for {item.name} i gram</span>
                         <input
                           value={item.gramsText}
