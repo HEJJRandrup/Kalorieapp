@@ -1,12 +1,23 @@
-async function request(path, { method = 'GET', body } = {}) {
+const ANALYZE_TIMEOUT_MS = 85_000;
+
+function isAnalyzeTimeout(error) {
+  return error?.name === 'TimeoutError' || error?.name === 'AbortError';
+}
+
+async function request(path, { method = 'GET', body, timeoutMs } = {}) {
   let response;
   try {
-    response = await fetch(`/api${path}`, {
+    const init = {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
+    };
+    if (timeoutMs) init.signal = AbortSignal.timeout(timeoutMs);
+    response = await fetch(`/api${path}`, init);
+  } catch (error) {
+    if (isAnalyzeTimeout(error)) {
+      throw new Error('Analysen tog for lang tid. Vent et øjeblik og prøv igen.');
+    }
     throw new Error('Ingen forbindelse til serveren. Tjek dit internet.');
   }
   if (response.status === 204) return null;
@@ -37,5 +48,6 @@ export const api = {
   createMeal: (profileId, body) => request(`/profiles/${profileId}/meals`, { method: 'POST', body }),
   updateMeal: (profileId, mealId, body) => request(`/profiles/${profileId}/meals/${mealId}`, { method: 'PUT', body }),
   deleteMeal: (profileId, mealId) => request(`/profiles/${profileId}/meals/${mealId}`, { method: 'DELETE' }),
-  analyze: (image) => request('/analyze', { method: 'POST', body: { image } }),
+  analyze: (image) =>
+    request('/analyze', { method: 'POST', body: { image }, timeoutMs: ANALYZE_TIMEOUT_MS }),
 };

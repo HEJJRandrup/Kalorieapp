@@ -49,6 +49,7 @@ test('sends the image to Gemini and computes nutrition totals', async () => {
   assert.equal(sent.contents[0].parts[1].inlineData.data, 'AAAA');
   assert.equal(sent.generationConfig.responseMimeType, 'application/json');
   assert.deepEqual(sent.generationConfig.responseJsonSchema.required, VARER_SCHEMA.required);
+  assert.equal(sent.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
   assert.equal(result.ingredients.length, 2);
   assert.equal(result.ingredients[0].maengdeLabel, '200 g');
   assert.deepEqual(result.totals, { kcal: 460, protein: 64.7, carbs: 28, fat: 7.5 });
