@@ -1,8 +1,10 @@
 import { MAX_GRAMS, NUTRIENT_LIMITS, round1, sumNutrition } from '../shared/nutrition.js';
 
-export const VISION_KEY_ENV = 'OPENAI_API_KEY';
-export const DEFAULT_VISION_MODEL = 'gpt-4.1-mini';
-const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
+export const VISION_KEY_ENV = 'GEMINI_API_KEY';
+export const VISION_MODEL_ENV = 'GEMINI_MODEL';
+export const DEFAULT_VISION_MODEL = 'gemini-2.5-flash';
+
+const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 export class VisionError extends Error {
   constructor(status, code, message) {
@@ -53,6 +55,18 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
+function parseImageDataUrl(imageDataUrl) {
+  const match = /^data:([^;]+);base64,([\s\S]+)$/i.exec(imageDataUrl ?? '');
+  if (!match) {
+    throw new VisionError(400, 'invalid_image', 'Billedet kunne ikke læses. Prøv et nyt foto.');
+  }
+  return { mimeType: match[1], data: match[2].trim() };
+}
+
+function geminiUrl(model) {
+  return `${GEMINI_API}/${encodeURIComponent(model)}:generateContent`;
+}
+
 export function normalizeAnalysis(raw) {
   const list = Array.isArray(raw?.ingredients) ? raw.ingredients : [];
   const ingredients = list
@@ -85,7 +99,7 @@ export function normalizeAnalysis(raw) {
 
 export function createVision({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const apiKey = () => env[VISION_KEY_ENV]?.trim() || '';
-  const model = () => env.OPENAI_MODEL?.trim() || DEFAULT_VISION_MODEL;
+  const model = () => env[VISION_MODEL_ENV]?.trim() || DEFAULT_VISION_MODEL;
 
   return {
     isConfigured: () => apiKey() !== '',
@@ -100,29 +114,29 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
         );
       }
 
+      const image = parseImageDataUrl(imageDataUrl);
+      const selectedModel = model();
       let response;
       try {
-        response = await fetchImpl(OPENAI_URL, {
+        response = await fetchImpl(geminiUrl(selectedModel), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${key}`,
+            'x-goog-api-key': key,
           },
           body: JSON.stringify({
-            model: model(),
-            messages: [
-              { role: 'system', content: PROMPT },
+            contents: [
               {
                 role: 'user',
-                content: [
-                  { type: 'text', text: 'Analysér dette måltid.' },
-                  { type: 'image_url', image_url: { url: imageDataUrl } },
+                parts: [
+                  { text: `${PROMPT}\n\nAnalysér dette måltid.` },
+                  { inlineData: { mimeType: image.mimeType, data: image.data } },
                 ],
               },
             ],
-            response_format: {
-              type: 'json_schema',
-              json_schema: { name: 'meal_analysis', strict: true, schema: SCHEMA },
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseJsonSchema: SCHEMA,
             },
           }),
           signal: AbortSignal.timeout(60000),
@@ -146,7 +160,8 @@ export function createVision({ env = process.env, fetchImpl = globalThis.fetch }
       let parsed;
       try {
         const body = await response.json();
-        parsed = JSON.parse(body?.choices?.[0]?.message?.content ?? '');
+        const text = body?.candidates?.[0]?.content?.parts?.find((part) => typeof part?.text === 'string')?.text ?? '';
+        parsed = JSON.parse(text);
       } catch {
         throw new VisionError(502, 'vision_bad_response', 'Billedanalysen gav et uventet svar. Prøv igen.');
       }

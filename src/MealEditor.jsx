@@ -48,7 +48,7 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
   const pickerRef = useRef(null);
 
   const visionEnabled = Boolean(status?.visionEnabled);
-  const keyName = status?.visionKeyName || 'OPENAI_API_KEY';
+  const keyName = status?.visionKeyName || 'GEMINI_API_KEY';
 
   useEffect(() => {
     if (!mealId) return;
