@@ -17,10 +17,9 @@ const numberProp = { type: 'number' };
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['isFood', 'mealName', 'ingredients'],
+  required: ['isFood', 'ingredients'],
   properties: {
     isFood: { type: 'boolean' },
-    mealName: { type: 'string' },
     ingredients: {
       type: 'array',
       items: {
@@ -44,7 +43,7 @@ const PROMPT = `You are a nutrition assistant. Analyse the photo of a meal.
 Identify each visible ingredient or component and estimate its weight in grams as served.
 For each ingredient give typical nutrition per 100 g in the state shown (cooked if cooked):
 kcal, protein, carbohydrate and fat in grams.
-Write mealName and every ingredient name in Danish.
+Write every ingredient name in Danish.
 If the photo shows no food or drink, set isFood to false and return an empty ingredients list.
 Return at most 15 ingredients.`;
 
@@ -74,7 +73,6 @@ export function normalizeAnalysis(raw) {
 
   const totals = sumNutrition(ingredients);
   return {
-    mealName: typeof raw.mealName === 'string' && raw.mealName.trim() ? raw.mealName.trim().slice(0, 80) : 'Måltid',
     ingredients,
     totals: {
       kcal: Math.round(totals.kcal),

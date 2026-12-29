@@ -49,6 +49,23 @@ code { font-size: .9em; background: rgba(0,0,0,.07); padding: 1px 4px; border-ra
 .row { display: flex; align-items: center; gap: 10px; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.meal-type-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.meal-type-btn {
+  min-height: 56px;
+  padding: 12px 10px;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  font-weight: 700;
+  font-size: 1rem;
+  text-align: center;
+}
+.meal-type-btn[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }

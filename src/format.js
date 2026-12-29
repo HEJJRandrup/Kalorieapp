@@ -32,12 +32,3 @@ export function dateLabel(key) {
 export function timeLabel(iso) {
   return new Date(iso).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
 }
-
-export function defaultMealName(now = new Date()) {
-  const hour = now.getHours();
-  if (hour < 10) return 'Morgenmad';
-  if (hour < 14) return 'Frokost';
-  if (hour < 17) return 'Mellemmåltid';
-  if (hour < 21) return 'Aftensmad';
-  return 'Snack';
-}
