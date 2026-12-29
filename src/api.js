@@ -1,4 +1,4 @@
-const ANALYZE_TIMEOUT_MS = 85_000;
+const ANALYZE_TIMEOUT_MS = 88_000;
 
 function isAnalyzeTimeout(error) {
   return error?.name === 'TimeoutError' || error?.name === 'AbortError';
@@ -15,8 +15,13 @@ async function request(path, { method = 'GET', body, timeoutMs } = {}) {
     if (timeoutMs) init.signal = AbortSignal.timeout(timeoutMs);
     response = await fetch(`/api${path}`, init);
   } catch (error) {
-    if (isAnalyzeTimeout(error)) {
+    if (timeoutMs && isAnalyzeTimeout(error)) {
       throw new Error('Analysen tog for lang tid. Vent et øjeblik og prøv igen.');
+    }
+    if (timeoutMs) {
+      throw new Error(
+        'Serveren svarede ikke på billedanalysen. Tjek forbindelsen, og tryk «Prøv igen».',
+      );
     }
     throw new Error('Ingen forbindelse til serveren. Tjek dit internet.');
   }

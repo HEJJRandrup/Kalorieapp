@@ -33,7 +33,8 @@ Set the key on the server only. It is never sent to the browser.
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY` | Google Gemini API key for photo analysis. |
-| `GEMINI_MODEL` | Optional vision model. Defaults to `gemini-3.8-flash`. |
+| `GEMINI_MODEL` | Optional primary vision model. Defaults to `gemini-3.8-flash` (first attempt, ~35 s timeout). |
+| `GEMINI_FALLBACK_MODEL` | Optional model for one retry after timeout or Gemini HTTP 500/503. Defaults to `gemini-3.5-flash-lite`. Set to an empty value to disable the retry. |
 
 Copy `.env.example` to `.env` and fill in `GEMINI_API_KEY`, then restart the server. Without a key the app still works, and ingredients are added and edited manually.
 
