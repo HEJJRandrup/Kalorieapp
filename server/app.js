@@ -1,6 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isMealType, MEAL_TYPES } from '../shared/mealTypes.js';
 import { MAX_GOAL, MAX_GRAMS, MIN_GOAL, NUTRIENT_LIMITS, round1 } from '../shared/nutrition.js';
 import { jsonBody } from './jsonBody.js';
 import { createStore } from './store.js';
@@ -49,6 +50,14 @@ function date(value) {
   return value;
 }
 
+function mealType(value) {
+  const result = typeof value === 'string' ? value.trim() : '';
+  if (!isMealType(result)) {
+    throw new HttpError(400, `Måltidstypen skal være en af: ${MEAL_TYPES.join(', ')}.`);
+  }
+  return result;
+}
+
 function mealInput(body = {}) {
   const items = body.items;
   if (!Array.isArray(items) || items.length === 0) {
@@ -56,7 +65,7 @@ function mealInput(body = {}) {
   }
   if (items.length > 50) throw new HttpError(400, 'Et måltid kan højst have 50 ingredienser.');
   return {
-    name: text(body.name, 'Måltidets navn', 80),
+    name: mealType(body.name),
     date: date(body.date),
     items: items.map((item = {}) => ({
       name: text(item?.name, 'Ingrediensens navn', 80),

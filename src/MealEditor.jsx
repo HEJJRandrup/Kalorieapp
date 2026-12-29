@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Macros, TopBar, macroLine } from './components.jsx';
 import IngredientPicker from './IngredientPicker.jsx';
+import { MEAL_TYPES, coerceMealType, isMealType } from '../shared/mealTypes.js';
 import { defaultMealName, kcal } from './format.js';
 import { prepareImage } from './image.js';
 import { MAX_GRAMS, itemNutrition, parseDecimal, sumNutrition } from '../shared/nutrition.js';
@@ -30,7 +31,8 @@ function asItem(item) {
 
 export default function MealEditor({ profile, mealId, date, status, onDone }) {
   const [name, setName] = useState(() => (mealId ? '' : defaultMealName()));
-  const [nameTouched, setNameTouched] = useState(Boolean(mealId));
+  const [nameTouched, setNameTouched] = useState(false);
+  const [legacyName, setLegacyName] = useState('');
   const [mealDate, setMealDate] = useState(date);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(Boolean(mealId));
@@ -55,7 +57,12 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
     api.meal(profile.id, mealId).then(
       (meal) => {
         if (!active) return;
-        setName(meal.name);
+        if (isMealType(meal.name)) {
+          setName(meal.name);
+        } else {
+          setLegacyName(meal.name);
+          setName(defaultMealName());
+        }
         setMealDate(meal.date);
         setItems(meal.items.map(toDraft));
         setLoading(false);
@@ -82,7 +89,7 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
     try {
       const result = await api.analyze(image);
       setItems((list) => [...list, ...result.ingredients.map(toDraft)]);
-      if (!nameTouched) setName(result.mealName);
+      if (!nameTouched) setName(coerceMealType(result.mealName));
       setPhotoDone(true);
     } catch (err) {
       setPhotoError(err.message);
@@ -122,7 +129,7 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
   }
 
   async function save() {
-    if (!name.trim()) return setError('Giv måltidet et navn.');
+    if (!isMealType(name)) return setError('Vælg en måltidstype.');
     if (items.length === 0) return setError('Tilføj mindst én ingrediens.');
     const invalid = items.find((item) => gramsOf(item) < 0.1);
     if (invalid) return setError(`Angiv en vægt mellem 1 og ${MAX_GRAMS} g for ${invalid.name}.`);
@@ -191,17 +198,30 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
         <input ref={uploadRef} type="file" accept="image/*" hidden onChange={onFile} data-testid="upload-input" />
       </section>
 
-      <label className="field">
-        <span>Måltidets navn</span>
-        <input
-          value={name}
-          maxLength={80}
-          onChange={(e) => {
-            setName(e.target.value);
-            setNameTouched(true);
-          }}
-        />
-      </label>
+      <section className="stack" aria-labelledby="meal-type-title">
+        <h2 id="meal-type-title">Måltidstype</h2>
+        {legacyName && (
+          <p className="muted small-text">
+            Gemt som «{legacyName}». Vælg en af typerne herunder, når du gemmer igen.
+          </p>
+        )}
+        <div className="meal-type-grid" role="group" aria-labelledby="meal-type-title">
+          {MEAL_TYPES.map((type) => (
+            <button
+              key={type}
+              type="button"
+              className="meal-type-btn"
+              aria-pressed={name === type}
+              onClick={() => {
+                setName(type);
+                setNameTouched(true);
+              }}
+            >
+              {type}
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section aria-labelledby="items-title" className="stack">
         <h2 id="items-title" className="section-title">Ingredienser</h2>

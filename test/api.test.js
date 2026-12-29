@@ -76,7 +76,21 @@ test('stores meals per profile and computes totals', async () => {
 test('rejects invalid meals', async () => {
   const [jens] = (await call('/profiles')).body;
   assert.equal((await call(`/profiles/${jens.id}/meals`, 'POST', { name: 'X', date: '2026-12-29', items: [] })).status, 400);
+  assert.equal(
+    (await call(`/profiles/${jens.id}/meals`, 'POST', { name: 'Snack', date: '2026-12-29', items: [item] })).status,
+    400,
+  );
   assert.equal((await call(`/profiles/${jens.id}/meals?date=2026-02-31`)).status, 400);
+});
+
+test('accepts each meal type', async () => {
+  const [jens] = (await call('/profiles')).body;
+  for (const name of ['Morgenmad', 'Frokost', 'Aftensmad', 'Mellemmåltid']) {
+    const created = await call(`/profiles/${jens.id}/meals`, 'POST', { name, date: '2026-12-28', items: [item] });
+    assert.equal(created.status, 201, name);
+    assert.equal(created.body.name, name);
+    assert.equal((await call(`/profiles/${jens.id}/meals/${created.body.id}`, 'DELETE')).status, 204);
+  }
 });
 
 test('reports missing vision key', async () => {
