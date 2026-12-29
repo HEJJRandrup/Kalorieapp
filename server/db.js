@@ -138,6 +138,14 @@ const MIGRATIONS = [
       alter table schema_migrations enable row level security;
     `,
   },
+  {
+    version: 3,
+    sql: `
+      alter table meal_items
+        add column maengde_label text
+          check (maengde_label is null or char_length(maengde_label) between 1 and 120);
+    `,
+  },
 ];
 
 async function openPostgres(connectionString) {

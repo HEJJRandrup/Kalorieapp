@@ -41,10 +41,12 @@ export function parseDecimal(value) {
   return Number(text);
 }
 
-/** Best-effort grams from a Danish portion label (e.g. "500g", "2 stk (ca. 240g)", "1 liter"). */
+export const MAX_MAENGDE_LABEL = 120;
+
+/** Best-effort grams/ml from a Danish portion label when explicit weight or volume is given. */
 export function parseMaengdeToGrams(maengde) {
   const s = String(maengde ?? '').toLowerCase();
-  const inParens = /\(\s*ca\.?\s*(\d+(?:[.,]\d+)?)\s*g\s*\)/.exec(s);
+  const inParens = /\(\s*ca\.?\s*(\d+(?:[.,]\d+)?)\s*(g|ml)\s*\)/.exec(s);
   if (inParens) return parseDecimal(inParens[1]);
 
   const gramsMatch = /(\d+(?:[.,]\d+)?)\s*g(?:ram(?:mer)?)?\b/.exec(s);
@@ -59,11 +61,21 @@ export function parseMaengdeToGrams(maengde) {
   const dlMatch = /(\d+(?:[.,]\d+)?)\s*dl\b/.exec(s);
   if (dlMatch) return parseDecimal(dlMatch[1]) * 100;
 
-  const stkMatch = /(\d+(?:[.,]\d+)?)\s*stk\b/.exec(s);
-  if (stkMatch) return parseDecimal(stkMatch[1]) * 100;
+  const clMatch = /(\d+(?:[.,]\d+)?)\s*cl\b/.exec(s);
+  if (clMatch) return parseDecimal(clMatch[1]) * 10;
 
-  const anyNum = /(\d+(?:[.,]\d+)?)/.exec(s);
-  if (anyNum) return parseDecimal(anyNum[1]);
+  const mlMatch = /(\d+(?:[.,]\d+)?)\s*ml\b/.exec(s);
+  if (mlMatch) return parseDecimal(mlMatch[1]);
 
   return NaN;
+}
+
+/** Minimum grams so reported portion totals fit within per-100 g nutrient limits. */
+export function minGramsForPortion({ kcal = 0, protein = 0, carbs = 0, fat = 0 }) {
+  const parts = [];
+  if (kcal > 0) parts.push((kcal * 100) / NUTRIENT_LIMITS.kcal);
+  if (protein > 0) parts.push((protein * 100) / NUTRIENT_LIMITS.protein);
+  if (carbs > 0) parts.push((carbs * 100) / NUTRIENT_LIMITS.carbs);
+  if (fat > 0) parts.push((fat * 100) / NUTRIENT_LIMITS.fat);
+  return parts.length ? Math.max(...parts) : 0;
 }
