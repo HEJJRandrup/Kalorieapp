@@ -11,8 +11,78 @@ export class DatabaseConfigError extends Error {
   }
 }
 
+const VERCEL_HOSTED_URL_ENV_KEYS = [
+  'POSTGRES_PRISMA_URL',
+  'DATABASE_URL_UNPOOLED',
+  'POSTGRES_URL_NON_POOLING',
+];
+
+/** @param {NodeJS.ProcessEnv} env @param {string} key */
+function envTrimmed(env, key) {
+  const value = env[key];
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed || undefined;
+}
+
+/** @param {string} url */
+function looksLikePostgresUrl(url) {
+  return /^postgres(?:ql)?:\/\//i.test(url);
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function hostedUrlFromIntegrationPrefix(env) {
+  for (const [key, raw] of Object.entries(env)) {
+    if (key === 'TEST_DATABASE_URL') continue;
+    if (!/(?:^|_)(?:DATABASE_URL|POSTGRES_URL)$/.test(key)) continue;
+    if (key === 'DATABASE_URL' || key === 'POSTGRES_URL') continue;
+    const value = typeof raw === 'string' ? raw.trim() : '';
+    if (value && looksLikePostgresUrl(value)) return value;
+  }
+  return undefined;
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function hostedUrlFromPostgresParts(env) {
+  const user = envTrimmed(env, 'POSTGRES_USER');
+  const password = envTrimmed(env, 'POSTGRES_PASSWORD');
+  const host = envTrimmed(env, 'POSTGRES_HOST');
+  const database = envTrimmed(env, 'POSTGRES_DATABASE') ?? 'postgres';
+  if (!user || !password || !host) return undefined;
+  const port = envTrimmed(env, 'POSTGRES_PORT') ?? '5432';
+  const auth = `${encodeURIComponent(user)}:${encodeURIComponent(password)}`;
+  return `postgresql://${auth}@${host}:${port}/${database}?sslmode=require`;
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function hostedUrlFromPgParts(env) {
+  const host = envTrimmed(env, 'PGHOST');
+  const user = envTrimmed(env, 'PGUSER');
+  const password = envTrimmed(env, 'PGPASSWORD');
+  const database = envTrimmed(env, 'PGDATABASE');
+  if (!host || !user || !password || !database) return undefined;
+  const port = envTrimmed(env, 'PGPORT') ?? '5432';
+  const auth = `${encodeURIComponent(user)}:${encodeURIComponent(password)}`;
+  return `postgresql://${auth}@${host}:${port}/${database}?sslmode=require`;
+}
+
+/** @param {NodeJS.ProcessEnv} [env] */
+export function resolveHostedConnectionString(env = process.env) {
+  const primary = envTrimmed(env, 'DATABASE_URL') ?? envTrimmed(env, 'POSTGRES_URL');
+  if (primary) return primary;
+  if (!isVercelRuntime(env)) return undefined;
+
+  for (const key of VERCEL_HOSTED_URL_ENV_KEYS) {
+    const value = envTrimmed(env, key);
+    if (value) return value;
+  }
+  const prefixed = hostedUrlFromIntegrationPrefix(env);
+  if (prefixed) return prefixed;
+  return hostedUrlFromPostgresParts(env) ?? hostedUrlFromPgParts(env);
+}
+
 function hostedConnectionString(env) {
-  return env.DATABASE_URL?.trim() || env.POSTGRES_URL?.trim() || undefined;
+  return resolveHostedConnectionString(env);
 }
 
 function isVercelRuntime(env) {
@@ -153,7 +223,7 @@ export function openDatabaseFromEnv(env = process.env) {
   const connectionString = hostedConnectionString(env);
   if (isVercelRuntime(env) && !connectionString) {
     throw new DatabaseConfigError(
-      'DATABASE_URL mangler i Vercel. Tilføj Neon eller Supabase fra Storage-fanen i Vercel Marketplace, kopiér connection string (ved Supabase: transaction pooler), sæt DATABASE_URL under Project → Settings → Environment Variables, og deploy igen.',
+      'Ingen Postgres-forbindelse på Vercel: forbind databasen under Storage → Connect to Project (vælg Production) eller sæt DATABASE_URL / POSTGRES_URL. Redeploy bagefter — nye variabler først aktiv ved næste deployment.',
     );
   }
   return openDatabase({
