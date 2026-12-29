@@ -73,6 +73,20 @@ test('stores meals per profile and computes totals', async () => {
   assert.equal((await call(`/profiles/${jens.id}/meals/${id}`, 'DELETE')).status, 204);
 });
 
+test('stores optional maengde label on meal items', async () => {
+  const [jens] = (await call('/profiles')).body;
+  const created = await call(`/profiles/${jens.id}/meals`, 'POST', {
+    name: 'Morgenmad',
+    date: '2026-12-29',
+    items: [{ ...item, maengdeLabel: '50 g havregryn' }],
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.items[0].maengdeLabel, '50 g havregryn');
+  const loaded = await call(`/profiles/${jens.id}/meals/${created.body.id}`);
+  assert.equal(loaded.body.items[0].maengdeLabel, '50 g havregryn');
+  await call(`/profiles/${jens.id}/meals/${created.body.id}`, 'DELETE');
+});
+
 test('rejects invalid meals', async () => {
   const [jens] = (await call('/profiles')).body;
   assert.equal((await call(`/profiles/${jens.id}/meals`, 'POST', { name: 'X', date: '2026-12-29', items: [] })).status, 400);

@@ -17,6 +17,7 @@ function toItem(row) {
     proteinPer100g: Number(row.protein_per_100g),
     carbsPer100g: Number(row.carbs_per_100g),
     fatPer100g: Number(row.fat_per_100g),
+    ...(row.maengde_label ? { maengdeLabel: row.maengde_label } : {}),
   };
 }
 
@@ -67,12 +68,13 @@ async function insertItems(tx, mealId, items) {
       item.proteinPer100g,
       item.carbsPer100g,
       item.fatPer100g,
+      item.maengdeLabel ?? null,
     );
-    return `(${Array.from({ length: 8 }, (_, i) => `$${base + i + 1}`).join(', ')})`;
+    return `(${Array.from({ length: 9 }, (_, i) => `$${base + i + 1}`).join(', ')})`;
   });
   await tx.query(
     `insert into meal_items
-      (meal_id, position, name, grams, kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g)
+      (meal_id, position, name, grams, kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, maengde_label)
      values ${values.join(', ')}`,
     params,
   );

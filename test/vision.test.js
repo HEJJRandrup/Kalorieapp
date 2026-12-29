@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { itemNutrition } from '../shared/nutrition.js';
 import { DEFAULT_VISION_MODEL, VARER_SCHEMA, createVision, normalizeAnalysis } from '../server/vision.js';
 
 const image = 'data:image/jpeg;base64,AAAA';
@@ -67,6 +68,36 @@ test('normalizeAnalysis maps Danish varer to stored per-100g items', () => {
   assert.equal(result.ingredients[0].grams, 120);
   assert.equal(result.ingredients[0].kcalPer100g, 87.5);
   assert.equal(result.ingredients[0].name, 'Banan');
+});
+
+test('normalizeAnalysis raises grams when label lacks weight but calories require it', () => {
+  const result = normalizeAnalysis({
+    varer: [
+      {
+        navn: 'Rugbrød',
+        maengde: '2 skiver',
+        kalorier: 180,
+        naeringsstoffer: { protein: 6, kulhydrater: 32, fedt: 2 },
+      },
+    ],
+  });
+  const item = result.ingredients[0];
+  assert.ok(item.grams >= 19);
+  assert.ok(Math.abs(itemNutrition(item).kcal - 180) < 0.6);
+});
+
+test('normalizeAnalysis uses at least 100 g when weight cannot be parsed', () => {
+  const result = normalizeAnalysis({
+    varer: [
+      {
+        navn: 'Salat',
+        maengde: '1 portion',
+        kalorier: 25,
+        naeringsstoffer: { protein: 2, kulhydrater: 3, fedt: 0.5 },
+      },
+    ],
+  });
+  assert.equal(result.ingredients[0].grams, 100);
 });
 
 test('uses GEMINI_MODEL when set', async () => {
