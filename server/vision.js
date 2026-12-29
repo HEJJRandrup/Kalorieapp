@@ -8,7 +8,7 @@ import {
 
 export const VISION_KEY_ENV = 'GEMINI_API_KEY';
 export const VISION_MODEL_ENV = 'GEMINI_MODEL';
-export const DEFAULT_VISION_MODEL = 'gemini-3.8-flash';
+export const DEFAULT_VISION_MODEL = 'gemini-2.5-flash';
 
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models';
 

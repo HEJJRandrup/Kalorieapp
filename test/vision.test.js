@@ -40,8 +40,8 @@ test('sends the image to Gemini and computes nutrition totals', async () => {
   const vision = createVision({ env: { GEMINI_API_KEY: 'test-placeholder' }, fetchImpl: impl });
   const result = await vision.analyze(image);
 
-  assert.equal(DEFAULT_VISION_MODEL, 'gemini-3.8-flash');
-  assert.ok(calls[0].url.includes('gemini-3.8-flash'));
+  assert.equal(DEFAULT_VISION_MODEL, 'gemini-2.5-flash');
+  assert.ok(calls[0].url.includes('gemini-2.5-flash'));
   assert.equal(calls[0].init.headers['x-goog-api-key'], 'test-placeholder');
   const sent = JSON.parse(calls[0].init.body);
   assert.equal(sent.contents[0].parts[1].inlineData.mimeType, 'image/jpeg');

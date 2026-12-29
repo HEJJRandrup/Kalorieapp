@@ -26,14 +26,14 @@ Vite builds the static UI to `dist`, and `api/index.js` runs the Express API as 
 
 ## Photo analysis
 
-Photos are resized in the browser (max width 1024 px) and sent to `POST /api/analyze`. The server calls Google Gemini (`gemini-3.8-flash` by default) with structured JSON (`varer` with Danish keys: navn, mængde, kalorier, næringsstoffer). Items are stored as grams plus nutrition per 100 g so saved meals and weight editing keep working; the UI also shows the AI’s mængde label.
+Photos are resized in the browser (max width 1024 px) and sent to `POST /api/analyze`. The server calls Google Gemini (`gemini-2.5-flash` by default) with structured JSON (`varer` with Danish keys: navn, mængde, kalorier, næringsstoffer). Items are stored as grams plus nutrition per 100 g so saved meals and weight editing keep working; the UI also shows the AI’s mængde label.
 
 Set the key on the server only. It is never sent to the browser.
 
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY` | Google Gemini API key for photo analysis. |
-| `GEMINI_MODEL` | Optional vision model. Defaults to `gemini-3.8-flash`. |
+| `GEMINI_MODEL` | Optional vision model. Defaults to `gemini-2.5-flash`. |
 
 Copy `.env.example` to `.env` and fill in `GEMINI_API_KEY`, then restart the server. Without a key the app still works, and ingredients are added and edited manually.
 
