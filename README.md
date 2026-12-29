@@ -22,20 +22,20 @@ Vite builds the static UI to `dist`, and `api/index.js` runs the Express API as 
 
 **Database:** Vercel has no persistent disk. In the Vercel dashboard, open **Storage** and add **Neon** or **Supabase** from the Marketplace (free tiers are available). Copy the Postgres connection string into `DATABASE_URL` (or `POSTGRES_URL`) under **Project → Settings → Environment Variables**. For **Supabase**, use the **transaction pooler** connection string. Without a database URL the API returns HTTP 503 with a Danish error on the front page.
 
-`OPENAI_API_KEY` remains optional; manual meal entry works without it.
+`GEMINI_API_KEY` remains optional; manual meal entry works without it.
 
 ## Photo analysis
 
-Photos are resized in the browser and sent to the server route `POST /api/analyze`. The server calls the OpenAI API and returns ingredients with estimated weights and nutrition per 100 g. Calories, protein, carbohydrate and fat are calculated from those values and recalculate when a weight is edited.
+Photos are resized in the browser and sent to the server route `POST /api/analyze`. The server calls the Google Gemini API and returns ingredients with estimated weights and nutrition per 100 g. Calories, protein, carbohydrate and fat are calculated from those values and recalculate when a weight is edited.
 
 Set the key on the server only. It is never sent to the browser.
 
 | Variable | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY` | OpenAI API key for photo analysis. |
-| `OPENAI_MODEL` | Optional vision-capable model. Defaults to `gpt-4.1-mini`. |
+| `GEMINI_API_KEY` | Google Gemini API key for photo analysis. |
+| `GEMINI_MODEL` | Optional vision model. Defaults to `gemini-2.5-flash`. |
 
-Copy `.env.example` to `.env` and fill in `OPENAI_API_KEY`, then restart the server. Without a key the app still works, and ingredients are added and edited manually.
+Copy `.env.example` to `.env` and fill in `GEMINI_API_KEY`, then restart the server. Without a key the app still works, and ingredients are added and edited manually.
 
 ## Data storage
 
