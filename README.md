@@ -1,1 +1,47 @@
 # Kalorieapp
+
+A mobile-friendly Danish PWA for tracking calories and meals. Each person has their own profile with a daily calorie goal and meal history.
+
+## Run locally
+
+Requires Node.js 22.9 or newer.
+
+```bash
+npm install
+npm run build
+npm start
+```
+
+The app is served at http://localhost:3000. For development with hot reload, run `npm run dev`.
+
+Run the tests with `npm test`.
+
+## Photo analysis
+
+Photos are resized in the browser and sent to the server route `POST /api/analyze`. The server calls the OpenAI API and returns ingredients with estimated weights and nutrition per 100 g. Calories, protein, carbohydrate and fat are calculated from those values and recalculate when a weight is edited.
+
+Set the key on the server only. It is never sent to the browser.
+
+| Variable | Purpose |
+| --- | --- |
+| `OPENAI_API_KEY` | OpenAI API key for photo analysis. |
+| `OPENAI_MODEL` | Optional vision-capable model. Defaults to `gpt-4.1-mini`. |
+
+Copy `.env.example` to `.env` and fill in `OPENAI_API_KEY`, then restart the server. Without a key the app still works, and ingredients are added and edited manually.
+
+## Data storage
+
+Profiles, goals and meals are stored in Postgres.
+
+- By default the server uses an embedded Postgres database (PGlite) in `DATA_DIR`, which defaults to `./data/pglite`.
+- Set `DATABASE_URL` to use a hosted Postgres database instead. Use this on hosts without a persistent disk.
+
+The schema is created on startup. Jens and Helle are added as the first profiles, and more profiles can be added from the start screen.
+
+## PWA
+
+The app has a web app manifest and a service worker, and can be installed on a phone when served over HTTPS or from localhost.
+
+## Access
+
+The app has no login. Anyone who can reach the server can see and change the profiles, so run it on a private network or behind access control.

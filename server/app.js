@@ -1,0 +1,221 @@
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { MAX_GOAL, MAX_GRAMS, MIN_GOAL, NUTRIENT_LIMITS, round1 } from '../shared/nutrition.js';
+import { createStore } from './store.js';
+import { VISION_KEY_ENV, VisionError } from './vision.js';
+
+class HttpError extends Error {
+  constructor(status, message, code = 'invalid_request') {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function parseId(value) {
+  if (!/^\d{1,15}$/.test(String(value))) throw new HttpError(404, 'Ikke fundet.', 'not_found');
+  return Number(value);
+}
+
+function text(value, label, max) {
+  const result = typeof value === 'string' ? value.trim() : '';
+  if (!result) throw new HttpError(400, `${label} skal udfyldes.`);
+  if (result.length > max) throw new HttpError(400, `${label} må højst være ${max} tegn.`);
+  return result;
+}
+
+function number(value, label, min, max) {
+  const n = typeof value === 'number' ? value : NaN;
+  if (!Number.isFinite(n) || n < min || n > max) {
+    throw new HttpError(400, `${label} skal være mellem ${min} og ${max}.`);
+  }
+  return n;
+}
+
+function goal(value) {
+  return Math.round(number(value, 'Dagsmålet', MIN_GOAL, MAX_GOAL));
+}
+
+function date(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new HttpError(400, 'Ugyldig dato.');
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new HttpError(400, 'Ugyldig dato.');
+  }
+  return value;
+}
+
+function mealInput(body = {}) {
+  const items = body.items;
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new HttpError(400, 'Tilføj mindst én ingrediens.');
+  }
+  if (items.length > 50) throw new HttpError(400, 'Et måltid kan højst have 50 ingredienser.');
+  return {
+    name: text(body.name, 'Måltidets navn', 80),
+    date: date(body.date),
+    items: items.map((item = {}) => ({
+      name: text(item?.name, 'Ingrediensens navn', 80),
+      grams: round1(number(item?.grams, 'Vægten', 0.1, MAX_GRAMS)),
+      kcalPer100g: round1(number(item?.kcalPer100g, 'Kalorier pr. 100 g', 0, NUTRIENT_LIMITS.kcal)),
+      proteinPer100g: round1(number(item?.proteinPer100g, 'Protein pr. 100 g', 0, NUTRIENT_LIMITS.protein)),
+      carbsPer100g: round1(number(item?.carbsPer100g, 'Kulhydrat pr. 100 g', 0, NUTRIENT_LIMITS.carbs)),
+      fatPer100g: round1(number(item?.fatPer100g, 'Fedt pr. 100 g', 0, NUTRIENT_LIMITS.fat)),
+    })),
+  };
+}
+
+const IMAGE_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+export function createApp({ db, vision, staticDir }) {
+  const store = createStore(db);
+  const app = express();
+  app.disable('x-powered-by');
+
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+  });
+
+  const api = express.Router();
+  api.use((req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  const requireProfile = async (req) => {
+    const profile = await store.getProfile(parseId(req.params.profileId));
+    if (!profile) throw new HttpError(404, 'Profilen findes ikke.', 'not_found');
+    return profile;
+  };
+
+  api.get('/status', (req, res) => {
+    res.json({ visionEnabled: vision.isConfigured(), visionKeyName: VISION_KEY_ENV });
+  });
+
+  api.post('/analyze', express.json({ limit: '4mb' }), async (req, res) => {
+    if (!vision.isConfigured()) {
+      await vision.analyze('');
+    }
+    const image = req.body?.image;
+    if (typeof image !== 'string' || !IMAGE_PATTERN.test(image)) {
+      throw new HttpError(400, 'Billedet skal være JPEG, PNG eller WebP.');
+    }
+    res.json(await vision.analyze(image));
+  });
+
+  api.use(express.json({ limit: '100kb' }));
+
+  api.get('/profiles', async (req, res) => {
+    res.json(await store.listProfiles());
+  });
+
+  api.post('/profiles', async (req, res) => {
+    const body = req.body ?? {};
+    const profile = await store.createProfile({
+      name: text(body.name, 'Navnet', 40),
+      dailyCalorieGoal: body.dailyCalorieGoal === undefined ? 2000 : goal(body.dailyCalorieGoal),
+    });
+    res.status(201).json(profile);
+  });
+
+  api.get('/profiles/:profileId', async (req, res) => {
+    res.json(await requireProfile(req));
+  });
+
+  api.patch('/profiles/:profileId', async (req, res) => {
+    const id = parseId(req.params.profileId);
+    const body = req.body ?? {};
+    const profile = await store.updateProfile(id, {
+      name: body.name === undefined ? undefined : text(body.name, 'Navnet', 40),
+      dailyCalorieGoal: body.dailyCalorieGoal === undefined ? undefined : goal(body.dailyCalorieGoal),
+    });
+    if (!profile) throw new HttpError(404, 'Profilen findes ikke.', 'not_found');
+    res.json(profile);
+  });
+
+  api.delete('/profiles/:profileId', async (req, res) => {
+    const deleted = await store.deleteProfile(parseId(req.params.profileId));
+    if (!deleted) throw new HttpError(404, 'Profilen findes ikke.', 'not_found');
+    res.status(204).end();
+  });
+
+  api.get('/profiles/:profileId/meals', async (req, res) => {
+    const profile = await requireProfile(req);
+    res.json(await store.listMeals(profile.id, date(req.query.date)));
+  });
+
+  api.post('/profiles/:profileId/meals', async (req, res) => {
+    const profile = await requireProfile(req);
+    res.status(201).json(await store.createMeal(profile.id, mealInput(req.body ?? {})));
+  });
+
+  api.get('/profiles/:profileId/meals/:mealId', async (req, res) => {
+    const profile = await requireProfile(req);
+    const meal = await store.getMeal(profile.id, parseId(req.params.mealId));
+    if (!meal) throw new HttpError(404, 'Måltidet findes ikke.', 'not_found');
+    res.json(meal);
+  });
+
+  api.put('/profiles/:profileId/meals/:mealId', async (req, res) => {
+    const profile = await requireProfile(req);
+    const meal = await store.updateMeal(profile.id, parseId(req.params.mealId), mealInput(req.body ?? {}));
+    if (!meal) throw new HttpError(404, 'Måltidet findes ikke.', 'not_found');
+    res.json(meal);
+  });
+
+  api.delete('/profiles/:profileId/meals/:mealId', async (req, res) => {
+    const profile = await requireProfile(req);
+    const deleted = await store.deleteMeal(profile.id, parseId(req.params.mealId));
+    if (!deleted) throw new HttpError(404, 'Måltidet findes ikke.', 'not_found');
+    res.status(204).end();
+  });
+
+  api.use((req, res) => {
+    res.status(404).json({ error: 'Ikke fundet.', code: 'not_found' });
+  });
+
+  app.use('/api', api);
+
+  if (staticDir && fs.existsSync(path.join(staticDir, 'index.html'))) {
+    app.use(
+      express.static(staticDir, {
+        setHeaders(res, filePath) {
+          const name = path.basename(filePath);
+          if (name === 'sw.js' || name === 'index.html' || name === 'manifest.webmanifest') {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+          if (name === 'manifest.webmanifest') {
+            res.setHeader('Content-Type', 'application/manifest+json');
+          }
+        },
+      }),
+    );
+    app.get('/{*splat}', (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(staticDir, 'index.html'));
+    });
+  }
+
+  app.use((error, req, res, next) => {
+    if (error instanceof HttpError || error instanceof VisionError) {
+      return res.status(error.status).json({ error: error.message, code: error.code });
+    }
+    if (error?.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Filen er for stor.', code: 'too_large' });
+    }
+    if (error?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Ugyldig forespørgsel.', code: 'invalid_request' });
+    }
+    console.error(error);
+    res.status(500).json({ error: 'Noget gik galt. Prøv igen.', code: 'server_error' });
+  });
+
+  return app;
+}
