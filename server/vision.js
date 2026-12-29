@@ -1,6 +1,8 @@
 import {
   MAX_GRAMS,
+  MAX_MAENGDE_LABEL,
   NUTRIENT_LIMITS,
+  minGramsForPortion,
   parseMaengdeToGrams,
   round1,
   sumNutrition,
@@ -54,8 +56,9 @@ export const VARER_SCHEMA = {
 };
 
 const PROMPT = `Du er en ernæringsassistent. Analysér fotoet af et måltid eller enkeltstående madvarer.
-Identificér hver synlig vare og angiv mængden som vist eller estimeret (på dansk, f.eks. "1 liter", "2 stk (ca. 240g)", "500g").
-For hver vare: angiv samlede kalorier (kcal) for den angivne mængde, og protein, kulhydrater og fedt i gram for samme mængde.
+Identificér hver synlig vare og angiv maengde som vist eller estimeret på dansk (feltet maengde).
+Inkludér altid et omtrentligt gram- eller ml-tal i maengde, fx "2 skiver (ca. 80g)", "2 stk (ca. 240g)", "250 ml" eller "500g".
+For hver vare: angiv samlede kalorier (kcal) for den angivne mængde, og protein, kulhydrater og fedt i gram for samme mængde (naeringsstoffer).
 Skriv alle varenavne på dansk (f.eks. Sødmælk, Banan, Rugbrød).
 Hvis der ikke er mad eller drikke på billedet, returnér en tom varer-liste.
 Returnér højst 15 varer.`;
@@ -66,14 +69,35 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, n));
 }
 
-function per100FromPortion({ kcal, protein, carbs, fat }, grams) {
+function clampPortionValues(item) {
+  const ns = item.naeringsstoffer ?? {};
+  return {
+    kcal: clamp(item.kalorier, 0, NUTRIENT_LIMITS.kcal * MAX_GRAMS / 100),
+    protein: clamp(ns.protein, 0, NUTRIENT_LIMITS.protein * MAX_GRAMS / 100),
+    carbs: clamp(ns.kulhydrater, 0, NUTRIENT_LIMITS.carbs * MAX_GRAMS / 100),
+    fat: clamp(ns.fedt, 0, NUTRIENT_LIMITS.fat * MAX_GRAMS / 100),
+  };
+}
+
+function per100FromPortion(portion, grams) {
   const factor = 100 / grams;
   return {
-    kcalPer100g: round1(clamp(kcal * factor, 0, NUTRIENT_LIMITS.kcal)),
-    proteinPer100g: round1(clamp(protein * factor, 0, NUTRIENT_LIMITS.protein)),
-    carbsPer100g: round1(clamp(carbs * factor, 0, NUTRIENT_LIMITS.carbs)),
-    fatPer100g: round1(clamp(fat * factor, 0, NUTRIENT_LIMITS.fat)),
+    kcalPer100g: round1(clamp(portion.kcal * factor, 0, NUTRIENT_LIMITS.kcal)),
+    proteinPer100g: round1(clamp(portion.protein * factor, 0, NUTRIENT_LIMITS.protein)),
+    carbsPer100g: round1(clamp(portion.carbs * factor, 0, NUTRIENT_LIMITS.carbs)),
+    fatPer100g: round1(clamp(portion.fat * factor, 0, NUTRIENT_LIMITS.fat)),
   };
+}
+
+function resolveGrams(maengdeLabel, portion) {
+  const minG = minGramsForPortion(portion);
+  let grams = parseMaengdeToGrams(maengdeLabel);
+  if (!Number.isFinite(grams) || grams <= 0) {
+    grams = Math.max(100, minG);
+  } else {
+    grams = Math.max(grams, minG);
+  }
+  return Math.max(1, round1(Math.min(MAX_GRAMS, grams)));
 }
 
 function parseImageDataUrl(imageDataUrl) {
@@ -111,20 +135,9 @@ export function normalizeAnalysis(raw) {
     .slice(0, 30)
     .map((item) => {
       const name = item.navn.trim().slice(0, 80);
-      const maengdeLabel = typeof item.maengde === 'string' ? item.maengde.trim().slice(0, 120) : '';
-      let grams = parseMaengdeToGrams(maengdeLabel);
-      if (!Number.isFinite(grams) || grams <= 0) grams = 100;
-
-      grams = Math.max(1, round1(clamp(grams, 1, MAX_GRAMS)));
-
-      const kcal = clamp(item.kalorier, 0, NUTRIENT_LIMITS.kcal * MAX_GRAMS / 100);
-      const ns = item.naeringsstoffer ?? {};
-      const portion = {
-        kcal,
-        protein: clamp(ns.protein, 0, NUTRIENT_LIMITS.protein * MAX_GRAMS / 100),
-        carbs: clamp(ns.kulhydrater, 0, NUTRIENT_LIMITS.carbs * MAX_GRAMS / 100),
-        fat: clamp(ns.fedt, 0, NUTRIENT_LIMITS.fat * MAX_GRAMS / 100),
-      };
+      const maengdeLabel = typeof item.maengde === 'string' ? item.maengde.trim().slice(0, MAX_MAENGDE_LABEL) : '';
+      const portion = clampPortionValues(item);
+      const grams = resolveGrams(maengdeLabel, portion);
 
       return {
         name,

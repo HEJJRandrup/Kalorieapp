@@ -2,7 +2,14 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMealType, MEAL_TYPES } from '../shared/mealTypes.js';
-import { MAX_GOAL, MAX_GRAMS, MIN_GOAL, NUTRIENT_LIMITS, round1 } from '../shared/nutrition.js';
+import {
+  MAX_GOAL,
+  MAX_GRAMS,
+  MAX_MAENGDE_LABEL,
+  MIN_GOAL,
+  NUTRIENT_LIMITS,
+  round1,
+} from '../shared/nutrition.js';
 import { jsonBody } from './jsonBody.js';
 import { createStore } from './store.js';
 import { VISION_KEY_ENV, VisionError } from './vision.js';
@@ -58,6 +65,11 @@ function mealType(value) {
   return result;
 }
 
+function optionalMaengdeLabel(value) {
+  if (value == null || value === '') return null;
+  return text(value, 'Mængden', MAX_MAENGDE_LABEL);
+}
+
 function mealInput(body = {}) {
   const items = body.items;
   if (!Array.isArray(items) || items.length === 0) {
@@ -74,6 +86,7 @@ function mealInput(body = {}) {
       proteinPer100g: round1(number(item?.proteinPer100g, 'Protein pr. 100 g', 0, NUTRIENT_LIMITS.protein)),
       carbsPer100g: round1(number(item?.carbsPer100g, 'Kulhydrat pr. 100 g', 0, NUTRIENT_LIMITS.carbs)),
       fatPer100g: round1(number(item?.fatPer100g, 'Fedt pr. 100 g', 0, NUTRIENT_LIMITS.fat)),
+      maengdeLabel: optionalMaengdeLabel(item?.maengdeLabel),
     })),
   };
 }

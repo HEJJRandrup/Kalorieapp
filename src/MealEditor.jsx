@@ -9,10 +9,12 @@ import { MAX_GRAMS, itemNutrition, parseDecimal, sumNutrition } from '../shared/
 
 let nextKey = 0;
 function toDraft(item) {
+  const maengdeLabel = item.maengdeLabel ?? '';
   return {
     key: ++nextKey,
     name: item.name,
-    maengdeLabel: item.maengdeLabel ?? '',
+    maengdeLabel,
+    initialGrams: maengdeLabel ? item.grams : null,
     gramsText: String(item.grams).replace('.', ','),
     kcalPer100g: item.kcalPer100g,
     proteinPer100g: item.proteinPer100g,
@@ -28,6 +30,11 @@ function gramsOf(item) {
 
 function asItem(item) {
   return { ...item, grams: gramsOf(item) };
+}
+
+function weightAdjusted(item) {
+  if (item.initialGrams == null) return false;
+  return Math.abs(gramsOf(item) - item.initialGrams) > 0.05;
 }
 
 export default function MealEditor({ profile, mealId, date, status, onDone }) {
@@ -135,7 +142,17 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
     const body = {
       name: name.trim(),
       date: mealDate,
-      items: items.map(({ key, gramsText, ...item }) => ({ ...item, grams: parseDecimal(gramsText) })),
+      items: items.map(({ key, gramsText, initialGrams, ...item }) => {
+        const grams = parseDecimal(gramsText);
+        const keepMaengde =
+          item.maengdeLabel &&
+          !(initialGrams != null && Math.abs(grams - initialGrams) > 0.05);
+        return {
+          ...item,
+          grams,
+          maengdeLabel: keepMaengde ? item.maengdeLabel : null,
+        };
+      }),
     };
     setSaving(true);
     setError('');
@@ -234,6 +251,7 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
           {items.map((item) => {
             const n = itemNutrition(asItem(item));
             const invalid = gramsOf(item) < 0.1;
+            const adjusted = weightAdjusted(item);
             return (
               <li key={item.key} className="card item">
                 <div className="row item-head">
@@ -246,10 +264,13 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
                     ×
                   </button>
                 </div>
-                {item.maengdeLabel && (
+                {item.maengdeLabel && !adjusted && (
                   <p className="item-maengde muted small-text">
-                    <span className="item-label">Mængde (AI):</span> {item.maengdeLabel}
+                    <span className="item-label">Mængde:</span> {item.maengdeLabel}
                   </p>
+                )}
+                {item.maengdeLabel && adjusted && (
+                  <p className="item-maengde-note muted small-text">Vægt justeret fra estimat ({item.maengdeLabel})</p>
                 )}
                 <dl className="item-nutrients">
                   <div>
@@ -270,20 +291,23 @@ export default function MealEditor({ profile, mealId, date, status, onDone }) {
                   </div>
                 </dl>
                 <div className="stepper-wrap">
-                <div className="stepper">
-                  <button className="icon-btn" onClick={() => step(item, -10)} aria-label={`10 g mindre ${item.name}`}>−</button>
-                  <label className="grams-input">
-                    <span className="grams-label">Vægt (gram)</span>
-                    <input
-                      value={item.gramsText}
-                      inputMode="decimal"
-                      aria-invalid={invalid}
-                      onChange={(e) => update(item.key, { gramsText: e.target.value })}
-                    />
-                    <span aria-hidden="true">g</span>
-                  </label>
-                  <button className="icon-btn" onClick={() => step(item, 10)} aria-label={`10 g mere ${item.name}`}>+</button>
-                </div>
+                  <div className="stepper">
+                    <button className="icon-btn" onClick={() => step(item, -10)} aria-label={`10 g mindre ${item.name}`}>−</button>
+                    <div className="stepper-field">
+                      <span className="grams-label">Vægt (gram)</span>
+                      <label className="grams-input">
+                        <span className="sr-only">Vægt for {item.name} i gram</span>
+                        <input
+                          value={item.gramsText}
+                          inputMode="decimal"
+                          aria-invalid={invalid}
+                          onChange={(e) => update(item.key, { gramsText: e.target.value })}
+                        />
+                        <span className="grams-suffix" aria-hidden="true">g</span>
+                      </label>
+                    </div>
+                    <button className="icon-btn" onClick={() => step(item, 10)} aria-label={`10 g mere ${item.name}`}>+</button>
+                  </div>
                 </div>
               </li>
             );
