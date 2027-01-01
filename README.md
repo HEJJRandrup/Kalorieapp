@@ -40,7 +40,7 @@ Copy `.env.example` to `.env` and fill in `GEMINI_API_KEY`, then restart the ser
 
 ## Data storage
 
-Profiles, goals and meals are stored in Postgres.
+Profiles, goals, meals, shared custom ingredients and per-profile weight history are stored in Postgres.
 
 - By default the server uses an embedded Postgres database (PGlite) in `DATA_DIR`, which defaults to `./data/pglite`.
 - Set `DATABASE_URL` to use a hosted Postgres database instead. Use this on hosts without a persistent disk.

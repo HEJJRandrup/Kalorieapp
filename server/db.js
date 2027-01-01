@@ -146,6 +146,43 @@ const MIGRATIONS = [
           check (maengde_label is null or char_length(maengde_label) between 1 and 120);
     `,
   },
+  {
+    version: 4,
+    sql: `
+      alter table profiles
+        add column sex text
+          check (sex is null or sex in ('male', 'female')),
+        add column height_cm integer
+          check (height_cm is null or height_cm between 80 and 250),
+        add column age_years integer
+          check (age_years is null or age_years between 10 and 120),
+        add column weekly_loss_kg numeric(3,1)
+          check (weekly_loss_kg is null or (weekly_loss_kg >= 0 and weekly_loss_kg <= 2));
+
+      create table custom_ingredients (
+        id bigint generated always as identity primary key,
+        name text not null check (char_length(name) between 1 and 80),
+        kcal_per_100g numeric(6,1) not null check (kcal_per_100g between 0 and 950),
+        protein_per_100g numeric(5,1) not null check (protein_per_100g between 0 and 100),
+        carbs_per_100g numeric(5,1) not null check (carbs_per_100g between 0 and 100),
+        fat_per_100g numeric(5,1) not null check (fat_per_100g between 0 and 100),
+        created_at timestamptz not null default now()
+      );
+      create unique index custom_ingredients_name_ci_idx on custom_ingredients (lower(name));
+
+      create table weight_entries (
+        id bigint generated always as identity primary key,
+        profile_id bigint not null references profiles(id) on delete cascade,
+        weighed_on date not null,
+        weight_kg numeric(4,1) not null check (weight_kg between 20 and 400),
+        created_at timestamptz not null default now(),
+        unique (profile_id, weighed_on)
+      );
+
+      alter table custom_ingredients enable row level security;
+      alter table weight_entries enable row level security;
+    `,
+  },
 ];
 
 async function openPostgres(connectionString) {

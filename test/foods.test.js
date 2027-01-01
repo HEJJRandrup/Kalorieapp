@@ -61,3 +61,13 @@ test('search finds new foods, ignores case and folds ae/oe/aa', () => {
   assert.equal(searchFoods('ost')[0].name, 'Ost, skæreost');
   assert.equal(matchingFoods('xyzukendt').length, 0);
 });
+
+test('search includes shared custom ingredients', () => {
+  const catalog = [
+    { name: 'Helles rugbrød', kcalPer100g: 200, proteinPer100g: 6, carbsPer100g: 36, fatPer100g: 2, defaultGrams: 100 },
+    ...FOODS,
+  ];
+  assert.equal(matchingFoods('helles', catalog)[0].name, 'Helles rugbrød');
+  assert.equal(searchFoods('rugbroed', 16, catalog).some((food) => food.name === 'Helles rugbrød'), true);
+});
+
