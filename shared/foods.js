@@ -385,21 +385,27 @@ function rankFood(name, query, tokens) {
   return 2;
 }
 
-export function matchingFoods(query) {
+function catalogIndex(foods) {
+  if (foods === FOODS) return FOOD_INDEX;
+  return new Map(foods.map((food, index) => [food.name, index]));
+}
+
+export function matchingFoods(query, foods = FOODS) {
   const tokens = queryTokens(query);
   if (tokens.length === 0) return [];
-  return FOODS.filter((food) => foodMatches(food.name, tokens)).sort((a, b) => {
+  const index = catalogIndex(foods);
+  return foods.filter((food) => foodMatches(food.name, tokens)).sort((a, b) => {
     const rankDiff = rankFood(a.name, query, tokens) - rankFood(b.name, query, tokens);
     if (rankDiff) return rankDiff;
     const ai = foldFoodName(a.name).indexOf(tokens[0]);
     const bi = foldFoodName(b.name).indexOf(tokens[0]);
     if (ai !== bi) return ai - bi;
-    return FOOD_INDEX.get(a.name) - FOOD_INDEX.get(b.name);
+    return (index.get(a.name) ?? 0) - (index.get(b.name) ?? 0);
   });
 }
 
-export function searchFoods(query, limit) {
+export function searchFoods(query, limit, foods = FOODS) {
   const q = String(query ?? '').trim();
-  if (!q) return FOODS.slice(0, limit ?? SUGGESTED_FOOD_LIMIT);
-  return matchingFoods(q).slice(0, limit ?? SEARCH_FOOD_LIMIT);
+  if (!q) return foods.slice(0, limit ?? SUGGESTED_FOOD_LIMIT);
+  return matchingFoods(q, foods).slice(0, limit ?? SEARCH_FOOD_LIMIT);
 }

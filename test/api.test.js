@@ -107,6 +107,66 @@ test('accepts each meal type', async () => {
   }
 });
 
+test('saves custom ingredients for every profile', async () => {
+  const created = await call('/ingredients', 'POST', {
+    name: 'Helles rugbrød',
+    kcalPer100g: 198,
+    proteinPer100g: 6.2,
+    carbsPer100g: 35,
+    fatPer100g: 1.8,
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.name, 'Helles rugbrød');
+  const listed = await call('/ingredients');
+  assert.equal(listed.body.some((item) => item.name === 'Helles rugbrød' && item.kcalPer100g === 198), true);
+
+  const again = await call('/ingredients', 'POST', {
+    name: 'helles rugbrød',
+    kcalPer100g: 200,
+    proteinPer100g: 6,
+    carbsPer100g: 36,
+    fatPer100g: 2,
+  });
+  assert.equal(again.body.id, created.body.id);
+  assert.equal(again.body.kcalPer100g, 200);
+});
+
+test('stores profile sex, calculated inputs and weight history', async () => {
+  const [jens, helle] = (await call('/profiles')).body;
+  const patched = await call(`/profiles/${jens.id}`, 'PATCH', {
+    sex: 'male',
+    heightCm: 180,
+    ageYears: 40,
+    weeklyLossKg: 0.5,
+    dailyCalorieGoal: 1829,
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.body.sex, 'male');
+  assert.equal(patched.body.heightCm, 180);
+  assert.equal(patched.body.dailyCalorieGoal, 1829);
+  assert.equal((await call(`/profiles/${helle.id}`)).body.sex, helle.sex ?? null);
+
+  const first = await call(`/profiles/${jens.id}/weights`, 'PUT', { date: '2026-12-20', weightKg: 82.4 });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.weightKg, 82.4);
+  const second = await call(`/profiles/${jens.id}/weights`, 'PUT', { date: '2026-12-27', weightKg: 81.6 });
+  assert.equal(second.body.date, '2026-12-27');
+  const updatedSameDay = await call(`/profiles/${jens.id}/weights`, 'PUT', { date: '2026-12-27', weightKg: 81.5 });
+  assert.equal(updatedSameDay.body.weightKg, 81.5);
+
+  const history = await call(`/profiles/${jens.id}/weights`);
+  assert.deepEqual(
+    history.body.map((entry) => [entry.date, entry.weightKg]),
+    [
+      ['2026-12-27', 81.5],
+      ['2026-12-20', 82.4],
+    ],
+  );
+  assert.equal((await call(`/profiles/${jens.id}`)).body.latestWeightKg, 81.5);
+  assert.equal((await call(`/profiles/${helle.id}/weights`)).body.length, 0);
+  assert.equal((await call(`/profiles/${jens.id}/weights`, 'PUT', { date: '2026-12-27', weightKg: 5 })).status, 400);
+});
+
 test('reports missing vision key', async () => {
   const status = await call('/status');
   assert.deepEqual(status.body, { visionEnabled: false, visionKeyName: 'GEMINI_API_KEY' });
@@ -131,6 +191,17 @@ test('embedded database persists across restarts', async () => {
     disk = await openDatabase({ dataDir: dir });
     const rows = await disk.query('select name from profiles order by id');
     assert.deepEqual(rows.map((r) => r.name), ['Jens', 'Helle', 'Test']);
+    await disk.query(
+      `insert into custom_ingredients (name, kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g)
+       values ('Gemt vare', 100, 1, 2, 3)`,
+    );
+    await disk.query(`insert into weight_entries (profile_id, weighed_on, weight_kg) values (1, '2026-12-22', 79.5)`);
+    await disk.close();
+    disk = await openDatabase({ dataDir: dir });
+    const saved = await disk.query(`select name from custom_ingredients where lower(name) = 'gemt vare'`);
+    assert.equal(saved[0].name, 'Gemt vare');
+    const weights = await disk.query(`select weight_kg from weight_entries where profile_id = 1`);
+    assert.equal(Number(weights[0].weight_kg), 79.5);
     await disk.close();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
