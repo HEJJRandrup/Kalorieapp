@@ -244,6 +244,31 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .food.suggestion { align-items: flex-start; padding: 10px 4px; }
 .food.suggestion .block { font-weight: 600; }
 
+.barcode-preview {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #111;
+  min-height: 180px;
+}
+.barcode-preview.hidden { display: none; }
+.barcode-video {
+  display: block;
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  background: #111;
+}
+.barcode-preview-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-weight: 600;
+  background: rgba(0, 0, 0, .35);
+}
+
 .notice { padding: 12px 14px; border-radius: 12px; font-size: .95rem; }
 .notice.warn { background: var(--warn-bg); color: var(--warn-ink); }
 .notice.error { background: #fbe3e0; color: #8a2419; }

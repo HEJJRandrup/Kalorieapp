@@ -26,7 +26,7 @@ Vite builds the static UI to `dist`, and `api/index.js` runs the Express API as 
 
 ## Ingredient lookup
 
-When you create your own ingredient, the server searches Open Food Facts (`GET /api/food-search?q=`). Search-a-licious is tried first, then the Danish Open Food Facts search. The browser never calls Open Food Facts and no API key is required. Suggestions show a Danish name plus calories, protein, carbohydrate and fat per 100 g. You can edit the numbers before saving. Saved items stay shared across profiles. If the search fails or finds nothing, you can still enter the values yourself. The built-in ingredient list search is unchanged.
+When you create your own ingredient, the server searches Open Food Facts (`GET /api/food-search?q=`). Search-a-licious is tried first, then the Danish Open Food Facts search. You can also scan a product barcode with the phone camera, or type the barcode (`GET /api/food-barcode?code=`), and the server looks the product up in Open Food Facts. The browser never calls Open Food Facts and no API key is required. Suggestions show a Danish name plus calories, protein, carbohydrate and fat per 100 g. You can edit the numbers before saving. Saved items stay shared across profiles. If the search or barcode lookup fails or finds nothing, you can still enter the values yourself. The built-in ingredient list search is unchanged.
 
 ## Photo analysis
 

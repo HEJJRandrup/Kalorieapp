@@ -52,6 +52,7 @@ export const api = {
   ingredients: () => request('/ingredients'),
   saveIngredient: (body) => request('/ingredients', { method: 'POST', body }),
   searchFoods: (query) => request(`/food-search?q=${encodeURIComponent(query)}`),
+  lookupBarcode: (code) => request(`/food-barcode?code=${encodeURIComponent(code)}`),
   weights: (profileId) => request(`/profiles/${profileId}/weights`),
   saveWeight: (profileId, body) => request(`/profiles/${profileId}/weights`, { method: 'PUT', body }),
   meals: (profileId, date) => request(`/profiles/${profileId}/meals?date=${date}`),

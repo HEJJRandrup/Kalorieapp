@@ -28,6 +28,20 @@ const foodSearch = {
     }
     return [];
   },
+  lookup: async (barcode) => {
+    if (barcode === '0000000000000') throw new Error('offline');
+    if (barcode === '5700426123456') return null;
+    if (barcode === '5700426101019') {
+      return {
+        name: 'Sødmælk (Arla)',
+        kcalPer100g: 63,
+        proteinPer100g: 3.4,
+        carbsPer100g: 4.8,
+        fatPer100g: 3.5,
+      };
+    }
+    return null;
+  },
 };
 
 before(async () => {
@@ -138,6 +152,26 @@ test('searches Open Food Facts through the server and keeps manual create availa
   assert.equal(failed.body.code, 'food_search_failed');
   assert.match(failed.body.error, /oprette varen selv/);
   assert.equal((await call(`/food-search?q=${'a'.repeat(81)}`)).status, 400);
+});
+
+test('looks up a barcode through the server and keeps manual create available', async () => {
+  const found = await call('/food-barcode?code=5700426101019');
+  assert.equal(found.status, 200);
+  assert.equal(found.body.barcode, '5700426101019');
+  assert.equal(found.body.suggestion.name, 'Sødmælk (Arla)');
+  assert.equal(found.body.suggestion.kcalPer100g, 63);
+  const spaced = await call('/food-barcode?code=5700-4261-01019');
+  assert.equal(spaced.body.suggestion.name, 'Sødmælk (Arla)');
+  const missing = await call('/food-barcode?code=5700426123456');
+  assert.equal(missing.status, 200);
+  assert.equal(missing.body.suggestion, null);
+  const invalid = await call('/food-barcode?code=123');
+  assert.equal(invalid.status, 400);
+  assert.match(invalid.body.error, /8 til 14 cifre/);
+  const failed = await call('/food-barcode?code=0000000000000');
+  assert.equal(failed.status, 502);
+  assert.equal(failed.body.code, 'food_barcode_failed');
+  assert.match(failed.body.error, /oprette varen selv/);
 });
 
 test('saves custom ingredients for every profile', async () => {
