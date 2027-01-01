@@ -240,6 +240,9 @@ input[aria-invalid='true'] { border-color: var(--danger); }
   width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: 8px;
   border: 0; background: none; text-align: left; padding: 8px 4px;
 }
+.suggestion-list { max-height: min(36vh, 280px); }
+.food.suggestion { align-items: flex-start; padding: 10px 4px; }
+.food.suggestion .block { font-weight: 600; }
 
 .notice { padding: 12px 14px; border-radius: 12px; font-size: .95rem; }
 .notice.warn { background: var(--warn-bg); color: var(--warn-ink); }

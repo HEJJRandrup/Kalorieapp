@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FOODS, SEARCH_FOOD_LIMIT, matchingFoods, searchFoods } from '../shared/foods.js';
 import { NUTRIENT_LIMITS, parseDecimal } from '../shared/nutrition.js';
 import { api } from './api.js';
-import { kcal } from './format.js';
+import { grams, kcal } from './format.js';
 
 const FIELDS = [
   ['kcalPer100g', 'Kalorier (kcal)', NUTRIENT_LIMITS.kcal],
@@ -10,6 +10,9 @@ const FIELDS = [
   ['carbsPer100g', 'Kulhydrat (g)', NUTRIENT_LIMITS.carbs],
   ['fatPer100g', 'Fedt (g)', NUTRIENT_LIMITS.fat],
 ];
+
+const MIN_WEB_QUERY = 3;
+const SEARCH_DEBOUNCE_MS = 700;
 
 function asFood(ingredient) {
   return {
@@ -23,12 +26,31 @@ function foodKey(food) {
   return food.custom ? `custom-${food.id}` : food.name;
 }
 
+function fieldText(value) {
+  if (value == null || value === '') return '';
+  return String(value).replace('.', ',');
+}
+
+function macroLine(item) {
+  const parts = [
+    item.proteinPer100g == null ? null : `P ${grams(item.proteinPer100g)} g`,
+    item.carbsPer100g == null ? null : `K ${grams(item.carbsPer100g)} g`,
+    item.fatPer100g == null ? null : `F ${grams(item.fatPer100g)} g`,
+  ].filter(Boolean);
+  return parts.join(' · ');
+}
+
 export default function IngredientPicker({ onAdd, onClose }) {
   const [query, setQuery] = useState('');
   const [custom, setCustom] = useState(null);
   const [customFoods, setCustomFoods] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [searchState, setSearchState] = useState('idle');
+  const [searchError, setSearchError] = useState('');
+  const appliedName = useRef('');
+  const searchSeq = useRef(0);
   const searching = query.trim().length > 0;
   const catalog = [...customFoods, ...FOODS];
   const matches = searching ? matchingFoods(query, catalog) : [];
@@ -45,8 +67,68 @@ export default function IngredientPicker({ onAdd, onClose }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!custom) {
+      setSuggestions([]);
+      setSearchState('idle');
+      setSearchError('');
+      appliedName.current = '';
+      return;
+    }
+    const name = custom.name.trim();
+    if (name.length < MIN_WEB_QUERY) {
+      setSuggestions([]);
+      setSearchState('idle');
+      setSearchError('');
+      return;
+    }
+    if (appliedName.current === name) return;
+
+    const seq = ++searchSeq.current;
+    setSearchState('loading');
+    setSearchError('');
+    const timer = setTimeout(() => {
+      api.searchFoods(name).then(
+        (data) => {
+          if (seq !== searchSeq.current) return;
+          setSuggestions(Array.isArray(data?.suggestions) ? data.suggestions : []);
+          setSearchState('done');
+        },
+        (err) => {
+          if (seq !== searchSeq.current) return;
+          setSuggestions([]);
+          setSearchError(err.message);
+          setSearchState('error');
+        },
+      );
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [custom?.name, Boolean(custom)]);
+
   function startCustom() {
     setCustom({ name: query.trim(), kcalPer100g: '', proteinPer100g: '', carbsPer100g: '', fatPer100g: '' });
+    setError('');
+    setSuggestions([]);
+    setSearchError('');
+    appliedName.current = '';
+  }
+
+  function applySuggestion(item) {
+    searchSeq.current += 1;
+    appliedName.current = item.name;
+    setCustom({
+      name: item.name,
+      kcalPer100g: fieldText(item.kcalPer100g),
+      proteinPer100g: fieldText(item.proteinPer100g),
+      carbsPer100g: fieldText(item.carbsPer100g),
+      fatPer100g: fieldText(item.fatPer100g),
+    });
+    setSuggestions([]);
+    setSearchState('idle');
+    setSearchError('');
     setError('');
   }
 
@@ -94,6 +176,7 @@ export default function IngredientPicker({ onAdd, onClose }) {
   }
 
   const customPreview = !searching ? customFoods.slice(0, 6) : [];
+  const webQuery = custom?.name.trim() ?? '';
 
   return (
     <section className="card stack picker" aria-label="Tilføj ingrediens">
@@ -106,16 +189,59 @@ export default function IngredientPicker({ onAdd, onClose }) {
         <form className="stack" onSubmit={submitCustom} noValidate>
           <label className="field">
             <span>Navn</span>
-            <input value={custom.name} maxLength={80} autoFocus={!custom.name}
-              onChange={(e) => setCustom({ ...custom, name: e.target.value })} />
+            <input
+              value={custom.name}
+              maxLength={80}
+              autoFocus={!custom.name}
+              data-testid="custom-name"
+              onChange={(e) => {
+                appliedName.current = '';
+                setCustom({ ...custom, name: e.target.value });
+              }}
+            />
           </label>
-          <p className="muted small-text">Næringsindhold pr. 100 g. Gemte varer kan vælges af alle profiler.</p>
+          <p className="muted small-text">
+            Skriv mindst 3 tegn, så søger appen i Open Food Facts. Vælg et forslag, ret tallene hvis det skal være, og gem.
+            Næringsindhold pr. 100 g. Gemte varer kan vælges af alle profiler.
+          </p>
+          {webQuery.length >= MIN_WEB_QUERY && searchState === 'loading' && (
+            <p className="muted small-text" role="status">Søger efter varer…</p>
+          )}
+          {searchState === 'error' && (
+            <p className="notice warn" role="status">{searchError}</p>
+          )}
+          {searchState === 'done' && suggestions.length === 0 && (
+            <p className="muted small-text" role="status">Ingen forslag. Udfyld næringsindholdet selv.</p>
+          )}
+          {suggestions.length > 0 && (
+            <div className="stack">
+              <p className="muted small-text">Forslag med næringsværdier pr. 100 g</p>
+              <ul className="food-list suggestion-list" data-testid="food-suggestions">
+                {suggestions.map((item) => (
+                  <li key={`${item.name}-${item.kcalPer100g}`}>
+                    <button type="button" className="food suggestion" onClick={() => applySuggestion(item)}>
+                      <span className="grow">
+                        <span className="block">{item.name}</span>
+                        <span className="muted small-text">{macroLine(item)}</span>
+                      </span>
+                      <span className="muted small-text nowrap">{kcal(item.kcalPer100g)} kcal/100 g</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="grid-2">
             {FIELDS.map(([key, label]) => (
               <label key={key} className="field">
                 <span>{label}</span>
-                <input value={custom[key]} inputMode="decimal" placeholder="0"
-                  onChange={(e) => setCustom({ ...custom, [key]: e.target.value })} />
+                <input
+                  value={custom[key]}
+                  inputMode="decimal"
+                  placeholder="0"
+                  data-testid={`custom-${key}`}
+                  onChange={(e) => setCustom({ ...custom, [key]: e.target.value })}
+                />
               </label>
             ))}
           </div>
