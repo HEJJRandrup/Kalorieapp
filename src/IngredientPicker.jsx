@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { searchFoods } from '../shared/foods.js';
+import { FOODS, SEARCH_FOOD_LIMIT, matchingFoods, searchFoods } from '../shared/foods.js';
 import { NUTRIENT_LIMITS, parseDecimal } from '../shared/nutrition.js';
 import { kcal } from './format.js';
 
@@ -14,7 +14,9 @@ export default function IngredientPicker({ onAdd, onClose }) {
   const [query, setQuery] = useState('');
   const [custom, setCustom] = useState(null);
   const [error, setError] = useState('');
-  const results = searchFoods(query);
+  const searching = query.trim().length > 0;
+  const matches = searching ? matchingFoods(query) : [];
+  const results = searching ? matches.slice(0, SEARCH_FOOD_LIMIT) : searchFoods('');
 
   function startCustom() {
     setCustom({ name: query.trim(), kcalPer100g: '', proteinPer100g: '', carbsPer100g: '', fatPer100g: '' });
@@ -68,10 +70,19 @@ export default function IngredientPicker({ onAdd, onClose }) {
         <>
           <label className="field">
             <span className="sr-only">Søg efter ingrediens</span>
-            <input type="search" value={query} placeholder="Søg, fx rugbrød" autoFocus
+            <input type="search" value={query} placeholder="Søg, fx skyr eller pølse" autoFocus
               onChange={(e) => setQuery(e.target.value)} />
           </label>
-          {results.length === 0 && <p className="muted">Ingen resultater. Opret ingrediensen selv.</p>}
+          {!searching && (
+            <p className="muted small-text">Søg blandt {FOODS.length} varer, eller vælg et forslag.</p>
+          )}
+          {searching && results.length === 0 && <p className="muted">Ingen resultater. Opret ingrediensen selv.</p>}
+          {searching && results.length > 0 && (
+            <p className="muted small-text">
+              {matches.length === 1 ? '1 resultat' : `${matches.length} resultater`}
+              {matches.length > results.length ? `. Viser de ${results.length} bedste.` : ''}
+            </p>
+          )}
           <ul className="food-list">
             {results.map(({ defaultGrams, ...food }) => (
               <li key={food.name}>
