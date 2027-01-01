@@ -1,6 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isSex } from '../shared/calorieGoal.js';
 import { isMealType, MEAL_TYPES } from '../shared/mealTypes.js';
 import {
   MAX_GOAL,
@@ -44,6 +45,57 @@ function number(value, label, min, max) {
 
 function goal(value) {
   return Math.round(number(value, 'Dagsmålet', MIN_GOAL, MAX_GOAL));
+}
+
+function sex(value) {
+  if (value == null || value === '') return null;
+  if (!isSex(value)) throw new HttpError(400, 'Køn skal være mand eller kvinde.');
+  return value;
+}
+
+function optionalInt(value, label, min, max) {
+  if (value == null || value === '') return null;
+  return Math.round(number(value, label, min, max));
+}
+
+function optionalDecimal(value, label, min, max, digits = 1) {
+  if (value == null || value === '') return null;
+  const factor = 10 ** digits;
+  return Math.round(number(value, label, min, max) * factor) / factor;
+}
+
+function ingredientInput(body = {}) {
+  return {
+    name: text(body.name, 'Ingrediensens navn', 80),
+    kcalPer100g: round1(number(body.kcalPer100g, 'Kalorier pr. 100 g', 0, NUTRIENT_LIMITS.kcal)),
+    proteinPer100g: round1(
+      body.proteinPer100g == null || body.proteinPer100g === ''
+        ? 0
+        : number(body.proteinPer100g, 'Protein pr. 100 g', 0, NUTRIENT_LIMITS.protein),
+    ),
+    carbsPer100g: round1(
+      body.carbsPer100g == null || body.carbsPer100g === ''
+        ? 0
+        : number(body.carbsPer100g, 'Kulhydrat pr. 100 g', 0, NUTRIENT_LIMITS.carbs),
+    ),
+    fatPer100g: round1(
+      body.fatPer100g == null || body.fatPer100g === ''
+        ? 0
+        : number(body.fatPer100g, 'Fedt pr. 100 g', 0, NUTRIENT_LIMITS.fat),
+    ),
+  };
+}
+
+function profilePatch(body = {}) {
+  return {
+    name: body.name === undefined ? undefined : text(body.name, 'Navnet', 40),
+    dailyCalorieGoal: body.dailyCalorieGoal === undefined ? undefined : goal(body.dailyCalorieGoal),
+    sex: body.sex === undefined ? undefined : sex(body.sex),
+    heightCm: body.heightCm === undefined ? undefined : optionalInt(body.heightCm, 'Højden', 80, 250),
+    ageYears: body.ageYears === undefined ? undefined : optionalInt(body.ageYears, 'Alderen', 10, 120),
+    weeklyLossKg:
+      body.weeklyLossKg === undefined ? undefined : optionalDecimal(body.weeklyLossKg, 'Vægttabet pr. uge', 0, 2),
+  };
 }
 
 function date(value) {
@@ -152,19 +204,39 @@ export function createApp({ db, vision, staticDir }) {
 
   api.patch('/profiles/:profileId', async (req, res) => {
     const id = parseId(req.params.profileId);
-    const body = req.body ?? {};
-    const profile = await store.updateProfile(id, {
-      name: body.name === undefined ? undefined : text(body.name, 'Navnet', 40),
-      dailyCalorieGoal: body.dailyCalorieGoal === undefined ? undefined : goal(body.dailyCalorieGoal),
-    });
+    const profile = await store.updateProfile(id, profilePatch(req.body ?? {}));
     if (!profile) throw new HttpError(404, 'Profilen findes ikke.', 'not_found');
     res.json(profile);
+  });
+
+  api.get('/ingredients', async (req, res) => {
+    res.json(await store.listIngredients());
+  });
+
+  api.post('/ingredients', async (req, res) => {
+    res.status(201).json(await store.saveIngredient(ingredientInput(req.body ?? {})));
   });
 
   api.delete('/profiles/:profileId', async (req, res) => {
     const deleted = await store.deleteProfile(parseId(req.params.profileId));
     if (!deleted) throw new HttpError(404, 'Profilen findes ikke.', 'not_found');
     res.status(204).end();
+  });
+
+  api.get('/profiles/:profileId/weights', async (req, res) => {
+    const profile = await requireProfile(req);
+    res.json(await store.listWeights(profile.id));
+  });
+
+  api.put('/profiles/:profileId/weights', async (req, res) => {
+    const profile = await requireProfile(req);
+    const body = req.body ?? {};
+    const entry = await store.saveWeight(profile.id, {
+      date: date(body.date),
+      weightKg: optionalDecimal(body.weightKg, 'Vægten', 20, 400),
+    });
+    if (entry.weightKg == null) throw new HttpError(400, 'Vægten skal udfyldes.');
+    res.json(entry);
   });
 
   api.get('/profiles/:profileId/meals', async (req, res) => {

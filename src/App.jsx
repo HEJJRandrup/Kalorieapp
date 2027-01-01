@@ -97,6 +97,7 @@ export default function App() {
           upsertProfile(p);
           back();
         }}
+        onUpdated={upsertProfile}
         onDeleted={() => {
           setProfiles((list) => list.filter((p) => p.id !== profile.id));
           navigate('/', { replace: true });
