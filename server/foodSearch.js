@@ -1,3 +1,4 @@
+import { normalizeBarcode } from '../shared/barcode.js';
 import { NUTRIENT_LIMITS, round1 } from '../shared/nutrition.js';
 
 export const FOOD_SEARCH_USER_AGENT = 'Kalorieapp/1.0 (https://kalorieapp-pi.vercel.app)';
@@ -16,6 +17,14 @@ export class FoodSearchError extends Error {
     super(message);
     this.status = 502;
     this.code = 'food_search_failed';
+  }
+}
+
+export class FoodBarcodeError extends Error {
+  constructor(message = 'Opslaget af stregkoden kunne ikke gennemføres. Du kan stadig oprette varen selv.') {
+    super(message);
+    this.status = 502;
+    this.code = 'food_barcode_failed';
   }
 }
 
@@ -111,6 +120,30 @@ export function mapProduct(product = {}) {
   };
 }
 
+function publicSuggestion(item) {
+  const { soldInDenmark, danishLabel, ...rest } = item;
+  return rest;
+}
+
+export function mapBarcodeProduct(product = {}, barcode = '') {
+  const complete = mapProduct(product);
+  if (complete) return publicSuggestion(complete);
+  const name = danishProductName(product) || (barcode ? `Vare ${barcode}` : '');
+  if (!name) return null;
+  const nutriments = product.nutriments && typeof product.nutriments === 'object' ? product.nutriments : {};
+  const kcal = kcalPer100g(nutriments);
+  const protein = optionalMacro(nutriments, 'proteins_100g', NUTRIENT_LIMITS.protein);
+  const carbs = optionalMacro(nutriments, 'carbohydrates_100g', NUTRIENT_LIMITS.carbs);
+  const fat = optionalMacro(nutriments, 'fat_100g', NUTRIENT_LIMITS.fat);
+  return {
+    name,
+    kcalPer100g: inRange(kcal, NUTRIENT_LIMITS.kcal) ? round1(kcal) : null,
+    proteinPer100g: protein == null || Number.isNaN(protein) ? null : protein,
+    carbsPer100g: carbs == null || Number.isNaN(carbs) ? null : carbs,
+    fatPer100g: fat == null || Number.isNaN(fat) ? null : fat,
+  };
+}
+
 function suggestionKey(item) {
   return `${item.name.toLocaleLowerCase('da')}|${item.kcalPer100g}|${item.proteinPer100g}|${item.carbsPer100g}|${item.fatPer100g}`;
 }
@@ -163,7 +196,15 @@ function cgiSearchUrl(query) {
   return url;
 }
 
-async function readJson(fetchImpl, url) {
+function productUrl(barcode) {
+  const url = new URL(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}`);
+  url.searchParams.set('fields', SEARCH_FIELDS);
+  url.searchParams.set('lc', 'da');
+  url.searchParams.set('cc', 'dk');
+  return url;
+}
+
+async function fetchJson(fetchImpl, url, ErrorType) {
   const response = await fetchImpl(url, {
     headers: {
       Accept: 'application/json',
@@ -173,9 +214,15 @@ async function readJson(fetchImpl, url) {
   });
   const type = response.headers.get('content-type') || '';
   if (!response.ok || !type.includes('application/json')) {
-    throw new FoodSearchError();
+    const error = new ErrorType();
+    error.httpStatus = response.status;
+    throw error;
   }
   return response.json();
+}
+
+async function readJson(fetchImpl, url) {
+  return fetchJson(fetchImpl, url, FoodSearchError);
 }
 
 export function createFoodSearch({ fetchImpl = fetch, now = Date.now } = {}) {
@@ -209,6 +256,38 @@ export function createFoodSearch({ fetchImpl = fetch, now = Date.now } = {}) {
       const suggestions = await searchOpenFoodFacts(query);
       cache.set(key, { at: now(), suggestions });
       return suggestions;
+    },
+
+    async lookup(rawBarcode) {
+      const barcode = normalizeBarcode(rawBarcode);
+      if (!barcode) return null;
+      const cached = cache.get(`barcode:${barcode}`);
+      if (cached && now() - cached.at < CACHE_TTL_MS) return cached.suggestion;
+      let response;
+      try {
+        response = await fetchImpl(productUrl(barcode), {
+          headers: {
+            Accept: 'application/json',
+            'User-Agent': FOOD_SEARCH_USER_AGENT,
+          },
+          signal: AbortSignal.timeout(FOOD_SEARCH_TIMEOUT_MS),
+        });
+      } catch {
+        throw new FoodBarcodeError();
+      }
+      if (response.status === 404) {
+        cache.set(`barcode:${barcode}`, { at: now(), suggestion: null });
+        return null;
+      }
+      const type = response.headers.get('content-type') || '';
+      if (!response.ok || !type.includes('application/json')) {
+        throw new FoodBarcodeError();
+      }
+      const data = await response.json();
+      const found = Number(data?.status) === 1 && data?.product && typeof data.product === 'object';
+      const suggestion = found ? mapBarcodeProduct(data.product, barcode) : null;
+      cache.set(`barcode:${barcode}`, { at: now(), suggestion });
+      return suggestion;
     },
   };
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FOODS, SEARCH_FOOD_LIMIT, matchingFoods, searchFoods } from '../shared/foods.js';
 import { NUTRIENT_LIMITS, parseDecimal } from '../shared/nutrition.js';
 import { api } from './api.js';
+import BarcodeScanner from './BarcodeScanner.jsx';
 import { grams, kcal } from './format.js';
 
 const FIELDS = [
@@ -49,8 +50,13 @@ export default function IngredientPicker({ onAdd, onClose }) {
   const [suggestions, setSuggestions] = useState([]);
   const [searchState, setSearchState] = useState('idle');
   const [searchError, setSearchError] = useState('');
+  const [scanning, setScanning] = useState(false);
+  const [barcodeBusy, setBarcodeBusy] = useState(false);
+  const [barcodeError, setBarcodeError] = useState('');
+  const [barcodeNotice, setBarcodeNotice] = useState('');
   const appliedName = useRef('');
   const searchSeq = useRef(0);
+  const barcodeSeq = useRef(0);
   const searching = query.trim().length > 0;
   const catalog = [...customFoods, ...FOODS];
   const matches = searching ? matchingFoods(query, catalog) : [];
@@ -113,10 +119,12 @@ export default function IngredientPicker({ onAdd, onClose }) {
     setError('');
     setSuggestions([]);
     setSearchError('');
+    setBarcodeNotice('');
+    setScanning(false);
     appliedName.current = '';
   }
 
-  function applySuggestion(item) {
+  function applySuggestion(item, notice = '') {
     searchSeq.current += 1;
     appliedName.current = item.name;
     setCustom({
@@ -130,6 +138,49 @@ export default function IngredientPicker({ onAdd, onClose }) {
     setSearchState('idle');
     setSearchError('');
     setError('');
+    setBarcodeNotice(notice);
+    setScanning(false);
+  }
+
+  function openScanner() {
+    barcodeSeq.current += 1;
+    setScanning(true);
+    setBarcodeBusy(false);
+    setBarcodeError('');
+    setError('');
+  }
+
+  async function lookupBarcode(code) {
+    const seq = ++barcodeSeq.current;
+    setBarcodeBusy(true);
+    setBarcodeError('');
+    try {
+      const data = await api.lookupBarcode(code);
+      if (seq !== barcodeSeq.current) return;
+      const suggestion = data?.suggestion;
+      if (suggestion?.name) {
+        const missingKcal = suggestion.kcalPer100g == null || suggestion.kcalPer100g === '';
+        applySuggestion(
+          suggestion,
+          missingKcal
+            ? 'Varen blev fundet, men næringsindholdet mangler. Udfyld tallene selv.'
+            : 'Varen blev fundet via stregkoden. Ret tallene hvis det skal være, og gem.',
+        );
+        return;
+      }
+      appliedName.current = '';
+      setCustom({ name: '', kcalPer100g: '', proteinPer100g: '', carbsPer100g: '', fatPer100g: '' });
+      setSuggestions([]);
+      setSearchState('idle');
+      setSearchError('');
+      setScanning(false);
+      setBarcodeNotice('Stregkoden blev ikke fundet. Du kan stadig oprette varen selv.');
+    } catch (err) {
+      if (seq !== barcodeSeq.current) return;
+      setBarcodeError(err.message);
+    } finally {
+      if (seq === barcodeSeq.current) setBarcodeBusy(false);
+    }
   }
 
   function readCustom() {
@@ -181,11 +232,23 @@ export default function IngredientPicker({ onAdd, onClose }) {
   return (
     <section className="card stack picker" aria-label="Tilføj ingrediens">
       <div className="row">
-        <h2 className="grow">{custom ? 'Egen ingrediens' : 'Tilføj ingrediens'}</h2>
+        <h2 className="grow">{scanning ? 'Scan stregkode' : custom ? 'Egen ingrediens' : 'Tilføj ingrediens'}</h2>
         <button type="button" className="icon-btn" onClick={onClose} aria-label="Luk">×</button>
       </div>
 
-      {custom ? (
+      {scanning ? (
+        <BarcodeScanner
+          busy={barcodeBusy}
+          error={barcodeError}
+          onLookup={lookupBarcode}
+          onCancel={() => {
+            barcodeSeq.current += 1;
+            setScanning(false);
+            setBarcodeBusy(false);
+            setBarcodeError('');
+          }}
+        />
+      ) : custom ? (
         <form className="stack" onSubmit={submitCustom} noValidate>
           <label className="field">
             <span>Navn</span>
@@ -201,9 +264,17 @@ export default function IngredientPicker({ onAdd, onClose }) {
             />
           </label>
           <p className="muted small-text">
-            Skriv mindst 3 tegn, så søger appen i Open Food Facts. Vælg et forslag, ret tallene hvis det skal være, og gem.
-            Næringsindhold pr. 100 g. Gemte varer kan vælges af alle profiler.
+            Skriv mindst 3 tegn, så søger appen i Open Food Facts. Du kan også scanne stregkoden. Vælg et forslag, ret
+            tallene hvis det skal være, og gem. Næringsindhold pr. 100 g. Gemte varer kan vælges af alle profiler.
           </p>
+          <button type="button" className="btn dashed block-btn" onClick={openScanner} data-testid="scan-barcode">
+            Scan stregkode
+          </button>
+          {barcodeNotice && (
+            <p className={`notice ${barcodeNotice.includes('ikke fundet') || barcodeNotice.includes('mangler') ? 'warn' : 'ok'}`} role="status">
+              {barcodeNotice}
+            </p>
+          )}
           {webQuery.length >= MIN_WEB_QUERY && searchState === 'loading' && (
             <p className="muted small-text" role="status">Søger efter varer…</p>
           )}
@@ -305,6 +376,9 @@ export default function IngredientPicker({ onAdd, onClose }) {
               </li>
             ))}
           </ul>
+          <button type="button" className="btn dashed block-btn" onClick={openScanner} data-testid="scan-barcode">
+            Scan stregkode
+          </button>
           <button type="button" className="btn dashed block-btn" onClick={startCustom}>
             + Opret egen ingrediens
           </button>

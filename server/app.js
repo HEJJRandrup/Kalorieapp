@@ -11,7 +11,14 @@ import {
   NUTRIENT_LIMITS,
   round1,
 } from '../shared/nutrition.js';
-import { createFoodSearch, FoodSearchError, MAX_FOOD_QUERY, MIN_FOOD_QUERY } from './foodSearch.js';
+import { normalizeBarcode } from '../shared/barcode.js';
+import {
+  createFoodSearch,
+  FoodBarcodeError,
+  FoodSearchError,
+  MAX_FOOD_QUERY,
+  MIN_FOOD_QUERY,
+} from './foodSearch.js';
 import { jsonBody } from './jsonBody.js';
 import { createStore } from './store.js';
 import { VISION_KEY_ENV, VisionError } from './vision.js';
@@ -238,6 +245,23 @@ export function createApp({ db, vision, staticDir, foodSearch = createFoodSearch
         error: 'Søgningen i fødevaredatabasen kunne ikke gennemføres. Du kan stadig oprette varen selv.',
         code: 'food_search_failed',
       });
+    }
+  });
+
+  api.get('/food-barcode', async (req, res) => {
+    const barcode = normalizeBarcode(typeof req.query.code === 'string' ? req.query.code : '');
+    if (!barcode) {
+      throw new HttpError(400, 'Stregkoden skal være 8 til 14 cifre.');
+    }
+    try {
+      res.json({ barcode, suggestion: await foodSearch.lookup(barcode) });
+    } catch (error) {
+      console.error(error);
+      const message =
+        error instanceof FoodBarcodeError
+          ? error.message
+          : 'Opslaget af stregkoden kunne ikke gennemføres. Du kan stadig oprette varen selv.';
+      res.status(502).json({ error: message, code: 'food_barcode_failed' });
     }
   });
 
