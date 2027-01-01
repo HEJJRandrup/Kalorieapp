@@ -51,6 +51,7 @@ export const api = {
   deleteProfile: (id) => request(`/profiles/${id}`, { method: 'DELETE' }),
   ingredients: () => request('/ingredients'),
   saveIngredient: (body) => request('/ingredients', { method: 'POST', body }),
+  searchFoods: (query) => request(`/food-search?q=${encodeURIComponent(query)}`),
   weights: (profileId) => request(`/profiles/${profileId}/weights`),
   saveWeight: (profileId, body) => request(`/profiles/${profileId}/weights`, { method: 'PUT', body }),
   meals: (profileId, date) => request(`/profiles/${profileId}/meals?date=${date}`),

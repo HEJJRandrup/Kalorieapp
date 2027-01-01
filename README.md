@@ -24,6 +24,10 @@ Vite builds the static UI to `dist`, and `api/index.js` runs the Express API as 
 
 `GEMINI_API_KEY` remains optional; manual meal entry works without it.
 
+## Ingredient lookup
+
+When you create your own ingredient, the server searches Open Food Facts (`GET /api/food-search?q=`). Search-a-licious is tried first, then the Danish Open Food Facts search. The browser never calls Open Food Facts and no API key is required. Suggestions show a Danish name plus calories, protein, carbohydrate and fat per 100 g. You can edit the numbers before saving. Saved items stay shared across profiles. If the search fails or finds nothing, you can still enter the values yourself. The built-in ingredient list search is unchanged.
+
 ## Photo analysis
 
 Photos are resized in the browser (max width 1024 px) and sent to `POST /api/analyze`. The server calls Google Gemini (`gemini-3.8-flash` by default) with structured JSON (`varer` with keys `navn`, `maengde`, `kalorier`, `naeringsstoffer`). Items are stored as grams plus nutrition per 100 g (with optional persisted `maengdeLabel`) so saved meals and weight editing keep working; the UI also shows the AI maengde label.

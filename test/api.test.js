@@ -11,9 +11,28 @@ let db;
 let server;
 let base;
 
+const foodSearch = {
+  search: async (query) => {
+    if (query === 'fejl') throw new Error('offline');
+    if (query === 'ukendtxyz') return [];
+    if (query.toLocaleLowerCase('da').includes('leverpostej')) {
+      return [
+        {
+          name: 'Grovhakket leverpostej (Stryhns)',
+          kcalPer100g: 239,
+          proteinPer100g: 13,
+          carbsPer100g: 5.4,
+          fatPer100g: 18,
+        },
+      ];
+    }
+    return [];
+  },
+};
+
 before(async () => {
   db = await openDatabase();
-  const app = createApp({ db, vision: createVision({ env: {} }) });
+  const app = createApp({ db, vision: createVision({ env: {} }), foodSearch });
   server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${server.address().port}/api`;
@@ -105,6 +124,20 @@ test('accepts each meal type', async () => {
     assert.equal(created.body.name, name);
     assert.equal((await call(`/profiles/${jens.id}/meals/${created.body.id}`, 'DELETE')).status, 204);
   }
+});
+
+test('searches Open Food Facts through the server and keeps manual create available', async () => {
+  const found = await call('/food-search?q=leverpostej');
+  assert.equal(found.status, 200);
+  assert.equal(found.body.suggestions[0].name, 'Grovhakket leverpostej (Stryhns)');
+  assert.equal(found.body.suggestions[0].kcalPer100g, 239);
+  assert.deepEqual((await call('/food-search?q=ka')).body.suggestions, []);
+  assert.deepEqual((await call('/food-search?q=ukendtxyz')).body.suggestions, []);
+  const failed = await call('/food-search?q=fejl');
+  assert.equal(failed.status, 502);
+  assert.equal(failed.body.code, 'food_search_failed');
+  assert.match(failed.body.error, /oprette varen selv/);
+  assert.equal((await call(`/food-search?q=${'a'.repeat(81)}`)).status, 400);
 });
 
 test('saves custom ingredients for every profile', async () => {

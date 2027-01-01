@@ -11,6 +11,7 @@ import {
   NUTRIENT_LIMITS,
   round1,
 } from '../shared/nutrition.js';
+import { createFoodSearch, FoodSearchError, MAX_FOOD_QUERY, MIN_FOOD_QUERY } from './foodSearch.js';
 import { jsonBody } from './jsonBody.js';
 import { createStore } from './store.js';
 import { VISION_KEY_ENV, VisionError } from './vision.js';
@@ -145,7 +146,7 @@ function mealInput(body = {}) {
 
 const IMAGE_PATTERN = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
-export function createApp({ db, vision, staticDir }) {
+export function createApp({ db, vision, staticDir, foodSearch = createFoodSearch() }) {
   const store = createStore(db);
   const app = express();
   app.disable('x-powered-by');
@@ -215,6 +216,29 @@ export function createApp({ db, vision, staticDir }) {
 
   api.post('/ingredients', async (req, res) => {
     res.status(201).json(await store.saveIngredient(ingredientInput(req.body ?? {})));
+  });
+
+  api.get('/food-search', async (req, res) => {
+    const query = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!query || query.length < MIN_FOOD_QUERY) {
+      res.json({ suggestions: [] });
+      return;
+    }
+    if (query.length > MAX_FOOD_QUERY) {
+      throw new HttpError(400, 'Søgningen må højst være 80 tegn.');
+    }
+    try {
+      res.json({ suggestions: await foodSearch.search(query) });
+    } catch (error) {
+      if (error instanceof FoodSearchError && error.message.includes('80 tegn')) {
+        throw new HttpError(400, error.message);
+      }
+      console.error(error);
+      res.status(502).json({
+        error: 'Søgningen i fødevaredatabasen kunne ikke gennemføres. Du kan stadig oprette varen selv.',
+        code: 'food_search_failed',
+      });
+    }
   });
 
   api.delete('/profiles/:profileId', async (req, res) => {
