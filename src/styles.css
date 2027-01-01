@@ -226,7 +226,14 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .total { font-size: 1.3rem; }
 
 .picker { scroll-margin-top: 12px; }
-.food-list { display: flex; flex-direction: column; }
+.food-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(52vh, 380px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .food-list li + li { border-top: 1px solid var(--line); }
 .food {
   width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: 8px;
