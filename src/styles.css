@@ -24,7 +24,7 @@ h1, h2, p, dl, dd { margin: 0; }
 h1 { font-size: 1.35rem; }
 h2 { font-size: 1.1rem; }
 ul { list-style: none; margin: 0; padding: 0; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 button:disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 3px solid #f2b544; outline-offset: 2px; }
@@ -235,6 +235,7 @@ input[aria-invalid='true'] { border-color: var(--danger); }
   -webkit-overflow-scrolling: touch;
 }
 .food-list li + li { border-top: 1px solid var(--line); }
+.compact-food-list { max-height: min(28vh, 220px); }
 .food {
   width: 100%; min-height: var(--tap); display: flex; align-items: center; gap: 8px;
   border: 0; background: none; text-align: left; padding: 8px 4px;
@@ -245,5 +246,29 @@ input[aria-invalid='true'] { border-color: var(--danger); }
 .notice.error { background: #fbe3e0; color: #8a2419; }
 .notice.info { background: #e5eefb; color: #1f4a85; }
 .notice.ok { background: var(--brand-soft); color: var(--brand-dark); }
+
+.sex-field { border: 0; padding: 0; margin: 0; }
+.sex-field legend { font-weight: 600; font-size: .95rem; padding: 0; }
+.choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choice-btn {
+  min-height: var(--tap);
+  border-radius: 12px;
+  border: 2px solid var(--line);
+  background: var(--card);
+  font-weight: 700;
+}
+.choice-btn[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+}
+.weight-chart { width: 100%; height: 92px; display: block; }
+.weight-list { display: flex; flex-direction: column; }
+.weight-list li {
+  display: flex; justify-content: space-between; gap: 12px;
+  min-height: var(--tap); align-items: center;
+  border-top: 1px solid var(--line);
+}
+.weight-list li:first-child { border-top: 0; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

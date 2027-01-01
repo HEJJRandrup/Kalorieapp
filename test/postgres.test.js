@@ -37,10 +37,36 @@ test('hosted Postgres: migrations and meal CRUD', async (t) => {
     const patched = await fetch(`${base}/profiles/${jens.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dailyCalorieGoal: 2500 }),
+      body: JSON.stringify({ dailyCalorieGoal: 2500, sex: 'male', heightCm: 182, ageYears: 41, weeklyLossKg: 0.4 }),
     });
     assert.equal(patched.status, 200);
-    assert.equal((await patched.json()).dailyCalorieGoal, 2500);
+    const patchedProfile = await patched.json();
+    assert.equal(patchedProfile.dailyCalorieGoal, 2500);
+    assert.equal(patchedProfile.sex, 'male');
+
+    const ingredient = await fetch(`${base}/ingredients`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Fælles testdip',
+        kcalPer100g: 120,
+        proteinPer100g: 4,
+        carbsPer100g: 8,
+        fatPer100g: 7,
+      }),
+    });
+    assert.equal(ingredient.status, 201);
+    const ingredients = await fetch(`${base}/ingredients`).then((r) => r.json());
+    assert.equal(ingredients.some((item) => item.name === 'Fælles testdip'), true);
+
+    const weight = await fetch(`${base}/profiles/${jens.id}/weights`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: '2026-12-21', weightKg: 80.2 }),
+    });
+    assert.equal(weight.status, 200);
+    const history = await fetch(`${base}/profiles/${jens.id}/weights`).then((r) => r.json());
+    assert.equal(history[0].weightKg, 80.2);
 
     const updated = await fetch(`${base}/profiles/${jens.id}/meals/${meal.id}`, {
       method: 'PUT',
